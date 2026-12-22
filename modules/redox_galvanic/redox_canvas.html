@@ -1,0 +1,1054 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ChemBench — ОВР і гальванічні елементи</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #f4f7fb;
+      color: #102a43;
+      font-family: "Segoe UI", Arial, sans-serif;
+      overflow: hidden;
+    }
+    .shell {
+      display: grid;
+      grid-template-columns: 1.24fr 0.88fr;
+      gap: 12px;
+      height: 604px;
+      padding: 8px;
+    }
+    .panel {
+      background: #ffffff;
+      border: 1.5px solid #cfdbe9;
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 2px 8px rgba(16, 42, 67, 0.06);
+    }
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 12px;
+      background: #edf3fa;
+      border-bottom: 1px solid #d5e1ee;
+      font-size: 13px;
+      font-weight: 700;
+      color: #123b6d;
+    }
+    .chip {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #1e3a5f;
+      background: #dce8f6;
+      border: 1px solid #bfd3ea;
+      border-radius: 999px;
+      padding: 2px 9px;
+      white-space: nowrap;
+    }
+    .chip-on { background: #dcfce7; border-color: #22c55e; color: #166534; }
+    .chip-eq { background: #f1f5f9; border-color: #94a3b8; color: #475569; }
+    .canvas-wrap {
+      position: relative;
+      flex: 1 1 auto;
+      min-height: 0;
+      width: 100%;
+    }
+    canvas { display: block; width: 100%; height: 100%; }
+    .controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 12px;
+      border-top: 1px solid #d5e1ee;
+      background: #f8fbff;
+    }
+    .btn-group { display: flex; gap: 8px; align-items: center; }
+    button.btn {
+      font-family: "Segoe UI", Arial, sans-serif;
+      font-size: 13px;
+      font-weight: 700;
+      padding: 6px 13px;
+      border-radius: 8px;
+      border: 1px solid #123b6d;
+      background: #123b6d;
+      color: #ffffff;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    button.btn:hover:not(:disabled) { background: #1d4e89; }
+    button.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.btn-sec {
+      background: #ffffff;
+      color: #123b6d;
+      border: 1.5px solid #b5c7dc;
+    }
+    button.btn-sec:hover:not(:disabled) { background: #edf3fa; }
+    .status-text {
+      font-size: 12px;
+      font-weight: 600;
+      color: #334e68;
+      text-align: right;
+      line-height: 1.25;
+      max-width: 50%;
+    }
+    .blind-card {
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 26px;
+      text-align: center;
+      gap: 12px;
+      background: linear-gradient(180deg, #f8fbff 0%, #eef4fb 100%);
+    }
+    .blind-icon { font-size: 40px; line-height: 1; }
+    .blind-title { font-size: 16px; font-weight: 800; color: #123b6d; }
+    .blind-desc { font-size: 13px; color: #486581; max-width: 310px; line-height: 1.5; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <script>
+    window.REDOX_DATA = window.REDOX_DATA || null;
+  </script>
+
+  <div class="shell">
+    <!-- Ліва панель: гальванічний елемент -->
+    <div class="panel">
+      <div class="panel-header">
+        <span id="cellTitle">🔋 Гальванічний елемент</span>
+        <span id="circuitChip" class="chip">Коло розімкнено</span>
+      </div>
+      <div class="canvas-wrap">
+        <canvas id="cellCanvas"></canvas>
+      </div>
+      <div class="controls">
+        <div class="btn-group">
+          <button id="btnToggle" class="btn" type="button">⚡ Замкнути коло</button>
+          <button id="btnReset" class="btn btn-sec" type="button">🔄 Скинути стан електродів</button>
+        </div>
+        <div id="statusText" class="status-text">Розімкнено · натисніть кнопку для запуску</div>
+      </div>
+    </div>
+
+    <!-- Права панель: шкала потенціалів та схема -->
+    <div class="panel">
+      <div class="panel-header">
+        <span>📏 Шкала електродних потенціалів</span>
+        <span id="tempChip" class="chip">25,0 °C</span>
+      </div>
+      <div id="blindCard" class="blind-card hidden">
+        <div class="blind-icon">🔒</div>
+        <div class="blind-title">Шкалу потенціалів приховано до перевірки</div>
+        <div class="blind-desc">
+          Визначте анод і розрахуйте ЕРС ℰ за таблицею стандартних потенціалів,
+          після чого натисніть <strong>«Замкнути коло та перевірити»</strong>.
+        </div>
+      </div>
+      <div id="scaleWrap" class="canvas-wrap">
+        <canvas id="scaleCanvas"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const SUP = {
+        "-": "⁻", "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴",
+        "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹",
+      };
+      function toSup(n) {
+        return String(Math.trunc(n)).split("").map((c) => SUP[c] || c).join("");
+      }
+      function fmtUA(val, digits) {
+        const d = digits === undefined ? 2 : digits;
+        const v = Number(val);
+        const s = Math.abs(v).toFixed(d).replace(".", ",");
+        if (Math.abs(v) < 0.5 * Math.pow(10, -d)) return s;
+        return (v < 0 ? "−" : "") + s;
+      }
+      function fmtSignedV(val, digits) {
+        const d = digits === undefined ? 2 : digits;
+        const v = Number(val);
+        if (Math.abs(v) < 0.5 * Math.pow(10, -d)) return fmtUA(0, d) + " В";
+        return (v > 0 ? "+" : "−") + Math.abs(v).toFixed(d).replace(".", ",") + " В";
+      }
+      function fmtSciUA(val) {
+        const v = Number(val);
+        if (!Number.isFinite(v)) return "∞";
+        if (v === 0) return "0";
+        const a = Math.abs(v);
+        if (a >= 0.01 && a < 1000) {
+          return v.toFixed(2).replace(".", ",");
+        }
+        const parts = v.toExponential(2).split("e");
+        return parts[0].replace(".", ",") + " × 10" + toSup(Number(parts[1]));
+      }
+      function clamp(x, lo, hi) { return Math.max(lo, Math.min(hi, x)); }
+      function lerp(a, b, t) { return a + (b - a) * t; }
+
+      function fallbackData() {
+        return {
+          mode: "demo",
+          show_chart: true,
+          temp_c: 25.0,
+          anode_side: "left",
+          is_equilibrium: false,
+          emf_v: 1.10,
+          emf_std_v: 1.10,
+          e_anode_v: -0.76,
+          e_cathode_v: 0.34,
+          left: {
+            id: "Zn", couple_unicode: "Zn²⁺ / Zn", name_uk: "цинк",
+            metal_formula: "Zn", ion_formula: "Zn²⁺",
+            e_std_v: -0.76, e_v: -0.76, conc_mol_l: 1.0,
+            is_hydrogen: false, metal_hex: "#8ea0b2", metal_highlight_hex: "#cbd5e1",
+            solution_rgb: [214, 231, 247], solution_max_alpha: 0.46,
+          },
+          right: {
+            id: "Cu", couple_unicode: "Cu²⁺ / Cu", name_uk: "купрум(II)",
+            metal_formula: "Cu", ion_formula: "Cu²⁺",
+            e_std_v: 0.34, e_v: 0.34, conc_mol_l: 1.0,
+            is_hydrogen: false, metal_hex: "#b45309", metal_highlight_hex: "#ea8c41",
+            solution_rgb: [29, 134, 224], solution_max_alpha: 0.72,
+          },
+          anode_half_eq: "Анод (−): Zn → Zn²⁺ + 2e⁻",
+          cathode_half_eq: "Катод (+): Cu²⁺ + 2e⁻ → Cu",
+          overall_eq: "Zn + Cu²⁺ → Zn²⁺ + Cu",
+          cell_notation_iupac: "(−) Zn | Zn²⁺ (1,00 М) || Cu²⁺ (1,00 М) | Cu (+)",
+        };
+      }
+
+      const RAW = window.REDOX_DATA || fallbackData();
+      const MODE = RAW.mode || "demo";
+      const SHOW_CHART = RAW.show_chart !== false;
+      const IS_BLIND = MODE === "task_blind";
+      const IS_REVIEW = MODE === "task_review";
+
+      const cellTitle = document.getElementById("cellTitle");
+      const circuitChip = document.getElementById("circuitChip");
+      const tempChip = document.getElementById("tempChip");
+      const statusText = document.getElementById("statusText");
+      const btnToggle = document.getElementById("btnToggle");
+      const btnReset = document.getElementById("btnReset");
+      const blindCard = document.getElementById("blindCard");
+      const scaleWrap = document.getElementById("scaleWrap");
+      const cellCanvas = document.getElementById("cellCanvas");
+      const scaleCanvas = document.getElementById("scaleCanvas");
+      const ctxC = cellCanvas.getContext("2d");
+      const ctxS = scaleCanvas.getContext("2d");
+
+      tempChip.textContent = fmtUA(RAW.temp_c, 1) + " °C";
+      cellTitle.textContent = "🔋 " + RAW.left.couple_unicode + "  ||  " + RAW.right.couple_unicode;
+
+      if (IS_BLIND && !SHOW_CHART) {
+        blindCard.classList.remove("hidden");
+        scaleWrap.classList.add("hidden");
+      } else {
+        blindCard.classList.add("hidden");
+        scaleWrap.classList.remove("hidden");
+      }
+
+      const state = {
+        closed: IS_REVIEW && !RAW.is_equilibrium,
+        wear: 0.0,         // 0..1 накопичене стоншення анода / наростання катода
+        needleFrac: 0.0,   // плавна стрілка вольтметра
+        electronPhase: 0.0,
+        bridgePhase: 0.0,
+        clock: 0.0,
+      };
+
+      const bubbles = [];
+      for (let i = 0; i < 24; i += 1) {
+        bubbles.push({
+          side: i % 2 === 0 ? "left" : "right",
+          rx: (Math.sin(i * 12.7) * 0.5 + 0.5) * 0.72 + 0.14,
+          ry: (i * 0.17) % 1.0,
+          speed: 0.28 + (i % 5) * 0.07,
+          r: 1.8 + (i % 3) * 0.9,
+        });
+      }
+
+      const dissolveIons = [];
+      for (let i = 0; i < 14; i += 1) {
+        dissolveIons.push({
+          progress: i / 14,
+          spread: (Math.sin(i * 7.3) * 0.5) * 1.4,
+          yOff: (i % 5) * 0.16,
+        });
+      }
+
+      function syncButtons() {
+        if (IS_BLIND) {
+          btnToggle.disabled = true;
+          btnReset.disabled = true;
+          btnToggle.textContent = "🔒 Очікуємо перевірки";
+          circuitChip.textContent = "Коло розімкнено";
+          circuitChip.className = "chip";
+          statusText.textContent = "Натисніть «Замкнути коло та перевірити» нижче";
+          return;
+        }
+        btnToggle.disabled = false;
+        btnReset.disabled = state.wear < 0.005 && !state.closed;
+        if (RAW.is_equilibrium) {
+          btnToggle.textContent = state.closed ? "⏸ Розімкнути коло" : "⚡ Замкнути коло";
+          circuitChip.textContent = "Рівновага · ℰ = 0,000 В";
+          circuitChip.className = "chip chip-eq";
+          statusText.textContent = "Потенціали рівні — струм не тече";
+        } else if (state.closed) {
+          btnToggle.textContent = "⏸ Розімкнути коло";
+          circuitChip.textContent = "Замкнено · e⁻ рухаються";
+          circuitChip.className = "chip chip-on";
+          statusText.textContent = "Окиснення на аноді · відновлення на катоді";
+        } else {
+          btnToggle.textContent = "⚡ Замкнути коло";
+          circuitChip.textContent = "Коло розімкнено";
+          circuitChip.className = "chip";
+          statusText.textContent = "Розімкнено · натисніть кнопку для запуску";
+        }
+      }
+
+      btnToggle.addEventListener("click", function () {
+        if (IS_BLIND) return;
+        state.closed = !state.closed;
+        syncButtons();
+      });
+
+      btnReset.addEventListener("click", function () {
+        if (IS_BLIND) return;
+        state.wear = 0.0;
+        syncButtons();
+      });
+
+      syncButtons();
+
+      // Клік по вимикачу прямо на полотні
+      let switchHitBox = { x: 0, y: 0, w: 0, h: 0 };
+      cellCanvas.addEventListener("click", function (ev) {
+        if (IS_BLIND) return;
+        const rect = cellCanvas.getBoundingClientRect();
+        const mx = ev.clientX - rect.left;
+        const my = ev.clientY - rect.top;
+        if (
+          mx >= switchHitBox.x && mx <= switchHitBox.x + switchHitBox.w &&
+          my >= switchHitBox.y && my <= switchHitBox.y + switchHitBox.h
+        ) {
+          state.closed = !state.closed;
+          syncButtons();
+        }
+      });
+
+      function fitCanvas(canvas) {
+        const rect = canvas.parentElement.getBoundingClientRect();
+        const dpr = Math.max(1, window.devicePixelRatio || 1);
+        const w = Math.max(200, Math.floor(rect.width));
+        const h = Math.max(200, Math.floor(rect.height));
+        if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+          canvas.width = Math.floor(w * dpr);
+          canvas.height = Math.floor(h * dpr);
+        }
+        return { w, h, dpr };
+      }
+
+      function solutionColor(hc) {
+        const [r, g, b] = hc.solution_rgb;
+        const lg = Math.log10(Math.max(1e-4, hc.conc_mol_l)); // -4 .. 0
+        const frac = clamp((lg + 4) / 4, 0.22, 1.0);
+        const alpha = hc.solution_max_alpha * (0.28 + 0.72 * frac);
+        return "rgba(" + r + ", " + g + ", " + b + ", " + alpha.toFixed(3) + ")";
+      }
+
+      function drawCell(w, h) {
+        const ctx = ctxC;
+        ctx.clearRect(0, 0, w, h);
+
+        // Фон
+        const bg = ctx.createLinearGradient(0, 0, 0, h);
+        bg.addColorStop(0, "#ffffff");
+        bg.addColorStop(0.76, "#f3f7fc");
+        bg.addColorStop(1, "#e2ebf4");
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, w, h);
+
+        const benchY = h - 78;
+        ctx.strokeStyle = "#b8cadc";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(14, benchY);
+        ctx.lineTo(w - 14, benchY);
+        ctx.stroke();
+
+        // Геометрія двох стаканів
+        const bw = clamp(w * 0.26, 132, 174);
+        const bh = clamp(h * 0.34, 152, 185);
+        const gap = clamp(w * 0.14, 62, 102);
+        const cx = w / 2;
+        const lBx = cx - gap / 2 - bw;
+        const rBx = cx + gap / 2;
+        const by = benchY - bh - 4;
+        const liqTop = by + 34;
+        const liqBot = by + bh - 6;
+
+        // Верхня точка проводів і вольтметр
+        const wireTopY = 58;
+        const vmW = 138;
+        const vmH = 74;
+        const vmX = cx - vmW / 2;
+        const vmY = wireTopY - vmH / 2 + 12;
+
+        // Координати електродів
+        const lElX = lBx + bw * 0.36;
+        const rElX = rBx + bw * 0.64;
+        const elTopY = by - 26;
+        const elBotY = liqBot - 16;
+
+        const leftIsAnode = RAW.anode_side === "left";
+        const rightIsAnode = RAW.anode_side === "right";
+        const activeFlow = state.closed && !RAW.is_equilibrium && !IS_BLIND;
+
+        // === Сольовий місток (U-подібний KNO₃) ===
+        const sbLx = lBx + bw * 0.78;
+        const sbRx = rBx + bw * 0.22;
+        const sbTop = by - 36;
+        const sbBot = liqTop + 56;
+        const sbTube = 16;
+
+        ctx.save();
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        // Зовнішня скляна стінка
+        ctx.strokeStyle = "#486581";
+        ctx.lineWidth = sbTube + 4;
+        ctx.beginPath();
+        ctx.moveTo(sbLx, sbBot);
+        ctx.lineTo(sbLx, sbTop + 14);
+        ctx.quadraticCurveTo(sbLx, sbTop, sbLx + 14, sbTop);
+        ctx.lineTo(sbRx - 14, sbTop);
+        ctx.quadraticCurveTo(sbRx, sbTop, sbRx, sbTop + 14);
+        ctx.lineTo(sbRx, sbBot);
+        ctx.stroke();
+
+        // Гель KNO₃ усередині
+        ctx.strokeStyle = "#eef6fd";
+        ctx.lineWidth = sbTube;
+        ctx.stroke();
+        ctx.restore();
+
+        // Ватні пробки на кінцях містка
+        ctx.fillStyle = "#cbd5e1";
+        ctx.beginPath();
+        ctx.roundRect(sbLx - sbTube / 2 + 1, sbBot - 7, sbTube - 2, 10, 3);
+        ctx.roundRect(sbRx - sbTube / 2 + 1, sbBot - 7, sbTube - 2, 10, 3);
+        ctx.fill();
+
+        // Підпис сольового містка
+        ctx.fillStyle = "#1e3a5f";
+        ctx.font = '700 10.5px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = "center";
+        ctx.textBaseline = "bottom";
+        ctx.fillText("Сольовий місток KNO₃", cx, sbTop - 12);
+
+        // Анімований рух йонів K⁺ (до катода) і NO₃⁻ (до анода)
+        if (activeFlow) {
+          const dirToCathode = leftIsAnode ? 1 : -1;
+          for (let i = 0; i < 3; i += 1) {
+            const pK = ((state.bridgePhase + i / 3) % 1.0);
+            const tK = dirToCathode > 0 ? pK : 1 - pK;
+            const kx = lerp(sbLx + 10, sbRx - 10, tK);
+            ctx.fillStyle = "#2563eb";
+            ctx.beginPath();
+            ctx.arc(kx, sbTop - 2, 3.2, 0, Math.PI * 2);
+            ctx.fill();
+
+            const tN = dirToCathode > 0 ? 1 - pK : pK;
+            const nx = lerp(sbLx + 10, sbRx - 10, tN);
+            ctx.fillStyle = "#dc2626";
+            ctx.beginPath();
+            ctx.arc(nx, sbTop + 4, 3.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.font = '700 9.5px "Segoe UI", Arial, sans-serif';
+          ctx.fillStyle = "#2563eb";
+          ctx.fillText("K⁺ →", cx - 22, sbTop + 21);
+          ctx.fillStyle = "#dc2626";
+          ctx.fillText("← NO₃⁻", cx + 22, sbTop + 21);
+        }
+
+        // Функція малювання одного стакана + електрода
+        function drawHalfCell(bx, elX, hc, side, isAnode, isCathode) {
+          // Рідина
+          ctx.fillStyle = solutionColor(hc);
+          ctx.beginPath();
+          ctx.roundRect(bx + 4, liqTop, bw - 8, liqBot - liqTop, [0, 0, 12, 12]);
+          ctx.fill();
+
+          // Меніск
+          ctx.strokeStyle = "rgba(255,255,255,0.82)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(bx + 6, liqTop);
+          ctx.quadraticCurveTo(bx + bw / 2, liqTop + 3, bx + bw - 6, liqTop);
+          ctx.stroke();
+
+          // Електрод
+          if (hc.is_hydrogen) {
+            // Скляний ковпак із подачею H₂ (1 бар)
+            const bellW = 38;
+            ctx.save();
+            ctx.fillStyle = "rgba(235, 245, 255, 0.45)";
+            ctx.strokeStyle = "#486581";
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.roundRect(elX - bellW / 2, elTopY + 18, bellW, elBotY - elTopY - 12, [10, 10, 0, 0]);
+            ctx.fill();
+            ctx.stroke();
+
+            // Штуцер подачі H₂
+            const portDir = side === "left" ? -1 : 1;
+            ctx.beginPath();
+            ctx.moveTo(elX + portDir * (bellW / 2), elTopY + 38);
+            ctx.lineTo(elX + portDir * (bellW / 2 + 16), elTopY + 38);
+            ctx.stroke();
+            ctx.fillStyle = "#334e68";
+            ctx.font = '700 9.5px "Segoe UI", Arial, sans-serif';
+            ctx.textAlign = side === "left" ? "right" : "left";
+            ctx.textBaseline = "middle";
+            ctx.fillText("H₂ (1 бар)", elX + portDir * (bellW / 2 + 19), elTopY + 38);
+
+            // Платинова пластинка
+            ctx.fillStyle = "#94a3b8";
+            ctx.fillRect(elX - 6, elTopY, 12, elBotY - elTopY - 8);
+            ctx.fillStyle = "#f1f5f9";
+            ctx.fillRect(elX - 3, elTopY + 4, 3, elBotY - elTopY - 14);
+
+            // Бульбашки водню
+            const emitStrong = activeFlow && isCathode;
+            for (let i = 0; i < bubbles.length; i += 1) {
+              const b = bubbles[i];
+              if (b.side !== side) continue;
+              const byPos = lerp(elBotY - 10, liqTop + 6, b.ry);
+              const bxPos = elX - 14 + b.rx * 28;
+              ctx.fillStyle = emitStrong ? "rgba(255,255,255,0.92)" : "rgba(255,255,255,0.55)";
+              ctx.strokeStyle = "#64748b";
+              ctx.lineWidth = 0.7;
+              ctx.beginPath();
+              ctx.arc(bxPos, byPos, b.r * (emitStrong ? 1.15 : 0.85), 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+            }
+            ctx.restore();
+          } else {
+            // Металева пластинка (стоншується на аноді, наростає на катоді)
+            const baseW = 24;
+            const deltaSub = (isAnode && !IS_BLIND)
+              ? -state.wear * 8.5
+              : (isCathode && !IS_BLIND)
+              ? state.wear * 8.5
+              : 0;
+            const subW = clamp(baseW + deltaSub, 10, 38);
+            const splitY = liqTop;
+
+            // Верхня (суха) частина електрода
+            const elGradTop = ctx.createLinearGradient(elX - baseW / 2, 0, elX + baseW / 2, 0);
+            elGradTop.addColorStop(0, hc.metal_hex);
+            elGradTop.addColorStop(0.45, hc.metal_highlight_hex);
+            elGradTop.addColorStop(1, hc.metal_hex);
+            ctx.fillStyle = elGradTop;
+            ctx.strokeStyle = "#334155";
+            ctx.lineWidth = 1.4;
+            ctx.fillRect(elX - baseW / 2, elTopY, baseW, splitY - elTopY);
+            ctx.strokeRect(elX - baseW / 2, elTopY, baseW, splitY - elTopY);
+
+            // Занурена частина електрода
+            const elGradBot = ctx.createLinearGradient(elX - subW / 2, 0, elX + subW / 2, 0);
+            elGradBot.addColorStop(0, hc.metal_hex);
+            elGradBot.addColorStop(0.45, hc.metal_highlight_hex);
+            elGradBot.addColorStop(1, hc.metal_hex);
+            ctx.fillStyle = elGradBot;
+            ctx.fillRect(elX - subW / 2, splitY, subW, elBotY - splitY);
+            ctx.strokeRect(elX - subW / 2, splitY, subW, elBotY - splitY);
+
+            // Йони, що відриваються від анода при роботі елемента
+            if (activeFlow && isAnode) {
+              for (let i = 0; i < dissolveIons.length; i += 1) {
+                const di = dissolveIons[i];
+                const dir = side === "left" ? -1 : 1;
+                const ix = elX + dir * (subW / 2 + 4 + di.progress * 32);
+                const iy = lerp(liqTop + 18, elBotY - 10, di.yOff) + Math.sin(state.clock * 4 + i) * 3;
+                ctx.fillStyle = "rgba(30, 64, 175, " + (1 - di.progress).toFixed(2) + ")";
+                ctx.beginPath();
+                ctx.arc(ix, iy, 2.5, 0, Math.PI * 2);
+                ctx.fill();
+              }
+            }
+          }
+
+          // Стінки стакана
+          ctx.strokeStyle = "#3f5b78";
+          ctx.lineWidth = 2.8;
+          ctx.beginPath();
+          ctx.moveTo(bx - 4, by);
+          ctx.lineTo(bx, by + 4);
+          ctx.lineTo(bx, by + bh - 12);
+          ctx.quadraticCurveTo(bx, by + bh, bx + 12, by + bh);
+          ctx.lineTo(bx + bw - 12, by + bh);
+          ctx.quadraticCurveTo(bx + bw, by + bh, bx + bw, by + bh - 12);
+          ctx.lineTo(bx + bw, by + 4);
+          ctx.lineTo(bx + bw + 4, by);
+          ctx.stroke();
+
+          // Блік скла
+          ctx.fillStyle = "rgba(255,255,255,0.34)";
+          ctx.fillRect(bx + bw - 13, by + 16, 5, bh - 34);
+
+          // Бейдж полярності над електродом
+          const polText = IS_BLIND
+            ? "?"
+            : RAW.is_equilibrium
+            ? "0"
+            : isAnode
+            ? "− Анод"
+            : "+ Катод";
+          const polBg = IS_BLIND
+            ? "#e2e8f0"
+            : RAW.is_equilibrium
+            ? "#f1f5f9"
+            : isAnode
+            ? "#dbeafe"
+            : "#fee2e2";
+          const polFg = IS_BLIND
+            ? "#475569"
+            : RAW.is_equilibrium
+            ? "#475569"
+            : isAnode
+            ? "#1e40af"
+            : "#991b1b";
+
+          ctx.fillStyle = polBg;
+          ctx.strokeStyle = polFg;
+          ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          ctx.roundRect(elX - 30, elTopY - 26, 60, 20, 10);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = polFg;
+          ctx.font = '800 10.5px "Segoe UI", Arial, sans-serif';
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(polText, elX, elTopY - 15.5);
+
+          // Зовнішня етикетка ПІД стаканом (не перекриває розчин!)
+          const cardW = bw + 12;
+          const cardX = bx - 6;
+          const cardY = benchY + 8;
+          ctx.fillStyle = "#f8fbff";
+          ctx.strokeStyle = "#cbd8e6";
+          ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          ctx.roundRect(cardX, cardY, cardW, 56, 8);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = "#0f2e57";
+          ctx.font = '700 12.5px "Segoe UI", Arial, sans-serif';
+          ctx.textAlign = "center";
+          ctx.textBaseline = "top";
+          ctx.fillText(hc.couple_unicode + " (" + hc.metal_formula + ")", bx + bw / 2, cardY + 7);
+
+          ctx.fillStyle = "#334e68";
+          ctx.font = '600 11.5px "Consolas", "Segoe UI", sans-serif';
+          ctx.fillText("[" + hc.ion_formula + "] = " + fmtSciUA(hc.conc_mol_l) + " М", bx + bw / 2, cardY + 26);
+
+          if (!IS_BLIND) {
+            ctx.fillStyle = "#1e3a5f";
+            ctx.font = '700 11px "Segoe UI", Arial, sans-serif';
+            ctx.fillText("E = " + fmtSignedV(hc.e_v, 3), bx + bw / 2, cardY + 41);
+          } else {
+            ctx.fillStyle = "#64748b";
+            ctx.font = '600 10.5px "Segoe UI", Arial, sans-serif';
+            ctx.fillText(side === "left" ? "Лівий електрод" : "Правий електрод", bx + bw / 2, cardY + 41);
+          }
+        }
+
+        drawHalfCell(lBx, lElX, RAW.left, "left", leftIsAnode, rightIsAnode);
+        drawHalfCell(rBx, rElX, RAW.right, "right", rightIsAnode, leftIsAnode);
+
+        // === Зовнішнє коло (проводи) ===
+        const pathPts = [
+          { x: lElX, y: elTopY },
+          { x: lElX, y: wireTopY },
+          { x: vmX, y: wireTopY },
+        ];
+        const pathPtsR = [
+          { x: vmX + vmW, y: wireTopY },
+          { x: rElX, y: wireTopY },
+          { x: rElX, y: elTopY },
+        ];
+
+        ctx.strokeStyle = "#1e293b";
+        ctx.lineWidth = 3.2;
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        ctx.moveTo(pathPts[0].x, pathPts[0].y);
+        ctx.lineTo(pathPts[1].x, pathPts[1].y);
+        ctx.lineTo(pathPts[2].x, pathPts[2].y);
+        ctx.stroke();
+
+        // Права ділянка дроту з розривом для вимикача
+        const swX = (vmX + vmW + rElX) / 2;
+        const swGap = 32;
+        ctx.beginPath();
+        ctx.moveTo(pathPtsR[0].x, pathPtsR[0].y);
+        ctx.lineTo(swX - swGap / 2, wireTopY);
+        ctx.moveTo(swX + swGap / 2, wireTopY);
+        ctx.lineTo(pathPtsR[1].x, pathPtsR[1].y);
+        ctx.lineTo(pathPtsR[2].x, pathPtsR[2].y);
+        ctx.stroke();
+
+        // Клеми та інтерактивний вимикач
+        switchHitBox = { x: swX - 24, y: wireTopY - 26, w: 48, h: 44 };
+        ctx.fillStyle = "#475569";
+        ctx.beginPath();
+        ctx.arc(swX - swGap / 2, wireTopY, 4.2, 0, Math.PI * 2);
+        ctx.arc(swX + swGap / 2, wireTopY, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = state.closed ? "#16a34a" : "#dc2626";
+        ctx.lineWidth = 3.6;
+        ctx.beginPath();
+        ctx.moveTo(swX - swGap / 2, wireTopY);
+        if (state.closed) {
+          ctx.lineTo(swX + swGap / 2, wireTopY);
+        } else {
+          ctx.lineTo(swX + swGap / 2 - 4, wireTopY - 19);
+        }
+        ctx.stroke();
+
+        ctx.fillStyle = state.closed ? "#166534" : "#991b1b";
+        ctx.font = '700 10px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        ctx.fillText(state.closed ? "Замкнено" : "Розімкнено", swX, wireTopY + 10);
+
+        // === Потік електронів e⁻ від анода до катода ===
+        if (activeFlow) {
+          const allSegs = [
+            [lElX, elTopY],
+            [lElX, wireTopY],
+            [vmX, wireTopY],
+            [vmX + vmW, wireTopY],
+            [rElX, wireTopY],
+            [rElX, elTopY],
+          ];
+          const lens = [];
+          let totalLen = 0;
+          for (let i = 0; i < allSegs.length - 1; i += 1) {
+            if (i === 2) { lens.push(0); continue; } // всередині корпусу вольтметра
+            const dx = allSegs[i + 1][0] - allSegs[i][0];
+            const dy = allSegs[i + 1][1] - allSegs[i][1];
+            const L = Math.hypot(dx, dy);
+            lens.push(L);
+            totalLen += L;
+          }
+          function pointAt(u) {
+            const target = u * totalLen;
+            let acc = 0;
+            for (let i = 0; i < lens.length; i += 1) {
+              if (lens[i] === 0) continue;
+              if (acc + lens[i] >= target) {
+                const f = (target - acc) / lens[i];
+                return [
+                  lerp(allSegs[i][0], allSegs[i + 1][0], f),
+                  lerp(allSegs[i][1], allSegs[i + 1][1], f),
+                ];
+              }
+              acc += lens[i];
+            }
+            return allSegs[0];
+          }
+          const eCount = 9;
+          for (let i = 0; i < eCount; i += 1) {
+            const rawU = (state.electronPhase + i / eCount) % 1.0;
+            const u = leftIsAnode ? rawU : 1.0 - rawU;
+            const [ex, ey] = pointAt(u);
+            ctx.fillStyle = "#facc15";
+            ctx.strokeStyle = "#854d0e";
+            ctx.lineWidth = 1.1;
+            ctx.beginPath();
+            ctx.arc(ex, ey, 5.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = "#713f12";
+            ctx.font = '800 7.5px "Segoe UI", Arial, sans-serif';
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText("e⁻", ex, ey + 0.5);
+          }
+        }
+
+        // === Вольтметр (аналогова шкала + цифрове табло) ===
+        ctx.fillStyle = "#ffffff";
+        ctx.strokeStyle = "#1e3a5f";
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.roundRect(vmX, vmY, vmW, vmH, 10);
+        ctx.fill();
+        ctx.stroke();
+
+        // Шкала вольтметра (0 .. 3,5 В)
+        const dialCx = vmX + vmW / 2;
+        const dialCy = vmY + 42;
+        const dialR = 28;
+        ctx.strokeStyle = "#94a3b8";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(dialCx, dialCy, dialR, Math.PI * 1.1, Math.PI * 1.9);
+        ctx.stroke();
+
+        const ang = Math.PI * (1.1 + 0.8 * clamp(state.needleFrac, 0, 1));
+        ctx.strokeStyle = "#dc2626";
+        ctx.lineWidth = 2.1;
+        ctx.beginPath();
+        ctx.moveTo(dialCx, dialCy);
+        ctx.lineTo(dialCx + Math.cos(ang) * (dialR - 3), dialCy + Math.sin(ang) * (dialR - 3));
+        ctx.stroke();
+        ctx.fillStyle = "#1e293b";
+        ctx.beginPath();
+        ctx.arc(dialCx, dialCy, 3, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Цифрове табло
+        ctx.fillStyle = "#0f172a";
+        ctx.beginPath();
+        ctx.roundRect(vmX + 18, vmY + 46, vmW - 36, 22, 5);
+        ctx.fill();
+        ctx.fillStyle = IS_BLIND ? "#fbbf24" : "#4ade80";
+        ctx.font = '800 12.5px "Consolas", monospace';
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        const disp = IS_BLIND
+          ? "? В"
+          : fmtUA(state.closed ? RAW.emf_v : 0.0, 3) + " В";
+        ctx.fillText(disp, dialCx, vmY + 57.5);
+      }
+
+      function drawScale(w, h) {
+        if (IS_BLIND && !SHOW_CHART) return;
+        const ctx = ctxS;
+        ctx.clearRect(0, 0, w, h);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, w, h);
+
+        const padT = 30;
+        const scaleH = Math.max(220, h - 190);
+        const axisX = 76;
+        const eMin = -2.5;
+        const eMax = 1.0;
+        const yOfE = (e) => padT + ((eMax - clamp(e, eMin, eMax)) / (eMax - eMin)) * scaleH;
+
+        // Заголовок
+        ctx.fillStyle = "#123b6d";
+        ctx.font = '700 12.5px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.fillText("Потенціали напівелементів (відносно 2H⁺/H₂)", 16, 10);
+
+        // Вертикальна вісь
+        ctx.strokeStyle = "#334e68";
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(axisX, padT);
+        ctx.lineTo(axisX, padT + scaleH);
+        ctx.stroke();
+
+        // Поділки від −2,5 до +1,0 В
+        ctx.font = '600 11px "Consolas", sans-serif';
+        ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
+        for (let v = -2.5; v <= 1.001; v += 0.5) {
+          const y = yOfE(v);
+          const isZero = Math.abs(v) < 1e-6;
+          ctx.strokeStyle = isZero ? "#0f766e" : "#cbd5e1";
+          ctx.lineWidth = isZero ? 1.8 : 1;
+          ctx.beginPath();
+          ctx.moveTo(axisX - 6, y);
+          ctx.lineTo(w - 22, y);
+          ctx.stroke();
+
+          ctx.fillStyle = isZero ? "#0f766e" : "#475569";
+          ctx.fillText(fmtSignedV(v, 1), axisX - 10, y);
+        }
+
+        // Функція маркера потенціалу
+        function drawMarker(eNow, eStd, color, label, offsetX) {
+          const y = yOfE(eNow);
+          const yStd = yOfE(eStd);
+          // Пунктир стандартного E° якщо відрізняється
+          if (Math.abs(eNow - eStd) > 0.008) {
+            ctx.save();
+            ctx.strokeStyle = color;
+            ctx.globalAlpha = 0.5;
+            ctx.lineWidth = 1.4;
+            ctx.setLineDash([4, 3]);
+            ctx.beginPath();
+            ctx.moveTo(axisX + 4, yStd);
+            ctx.lineTo(axisX + offsetX, yStd);
+            ctx.stroke();
+            ctx.restore();
+            ctx.fillStyle = color;
+            ctx.font = '600 9.5px "Segoe UI", Arial, sans-serif';
+            ctx.textAlign = "left";
+            ctx.textBaseline = "middle";
+            ctx.fillText("E° = " + fmtSignedV(eStd, 2), axisX + offsetX + 4, yStd);
+          }
+
+          ctx.fillStyle = color;
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(axisX, y, 7, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(axisX + 7, y);
+          ctx.lineTo(axisX + 34, y);
+          ctx.stroke();
+
+          ctx.fillStyle = color;
+          ctx.font = '700 11.5px "Segoe UI", Arial, sans-serif';
+          ctx.textAlign = "left";
+          ctx.textBaseline = "middle";
+          ctx.fillText(label + ": " + fmtSignedV(eNow, 3), axisX + 38, y);
+        }
+
+        if (RAW.is_equilibrium) {
+          drawMarker(RAW.e_anode_v, RAW.left.e_std_v, "#475569", "E(рівн.)", 40);
+        } else {
+          const anLabel = "Анод (−) " + (RAW.anode_side === "left" ? RAW.left.metal_formula : RAW.right.metal_formula);
+          const catLabel = "Катод (+) " + (RAW.anode_side === "left" ? RAW.right.metal_formula : RAW.left.metal_formula);
+          const anStd = RAW.anode_side === "left" ? RAW.left.e_std_v : RAW.right.e_std_v;
+          const catStd = RAW.anode_side === "left" ? RAW.right.e_std_v : RAW.left.e_std_v;
+          drawMarker(RAW.e_anode_v, anStd, "#1d4ed8", anLabel, 130);
+          drawMarker(RAW.e_cathode_v, catStd, "#b91c1c", catLabel, 130);
+
+          // Вертикальна стрілка різниці ℰ
+          const yA = yOfE(RAW.e_anode_v);
+          const yC = yOfE(RAW.e_cathode_v);
+          const brX = w - 34;
+          ctx.strokeStyle = "#15803d";
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.moveTo(brX, yA);
+          ctx.lineTo(brX, yC);
+          ctx.stroke();
+          ctx.fillStyle = "#15803d";
+          ctx.beginPath();
+          ctx.moveTo(brX - 5, yC + 8);
+          ctx.lineTo(brX, yC);
+          ctx.lineTo(brX + 5, yC + 8);
+          ctx.fill();
+
+          ctx.fillStyle = "#dcfce7";
+          ctx.strokeStyle = "#22c55e";
+          ctx.lineWidth = 1.2;
+          const pillY = (yA + yC) / 2 - 11;
+          ctx.beginPath();
+          ctx.roundRect(brX - 66, pillY, 60, 22, 11);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = "#166534";
+          ctx.font = '800 10.5px "Segoe UI", Arial, sans-serif';
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(fmtUA(RAW.emf_v, 3) + " В", brX - 36, pillY + 11.5);
+        }
+
+        // Нижня картка: схема елемента + напівреакції
+        const boxY = padT + scaleH + 22;
+        const boxH = h - boxY - 12;
+        ctx.fillStyle = "#f4f8fd";
+        ctx.strokeStyle = "#cbd8e6";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(14, boxY, w - 28, Math.max(100, boxH), 10);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "#123b6d";
+        ctx.font = '700 11px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.fillText("Схема елемента за IUPAC:", 24, boxY + 10);
+
+        ctx.fillStyle = "#0f172a";
+        ctx.font = '700 11px "Consolas", "Segoe UI", sans-serif';
+        ctx.fillText(RAW.cell_notation_iupac, 24, boxY + 27);
+
+        ctx.fillStyle = "#1d4ed8";
+        ctx.font = '600 11px "Segoe UI", Arial, sans-serif';
+        ctx.fillText(RAW.anode_half_eq, 24, boxY + 52);
+
+        ctx.fillStyle = "#b91c1c";
+        ctx.fillText(RAW.cathode_half_eq, 24, boxY + 71);
+
+        ctx.fillStyle = "#0f2e57";
+        ctx.font = '700 11px "Segoe UI", Arial, sans-serif';
+        ctx.fillText("Сумарно: " + RAW.overall_eq, 24, boxY + 93);
+      }
+
+      let lastTs = 0;
+      function frame(ts) {
+        if (lastTs === 0) lastTs = ts;
+        const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
+        lastTs = ts;
+        state.clock += dt;
+
+        const targetNeedle = (state.closed && !IS_BLIND) ? clamp(RAW.emf_v / 3.5, 0, 1) : 0.0;
+        state.needleFrac = lerp(state.needleFrac, targetNeedle, clamp(dt * 8.0, 0, 1));
+
+        if (state.closed && !RAW.is_equilibrium && !IS_BLIND) {
+          const speed = clamp(0.10 + RAW.emf_v * 0.16, 0.10, 0.55);
+          state.electronPhase = (state.electronPhase + dt * speed) % 1.0;
+          state.bridgePhase = (state.bridgePhase + dt * 0.28) % 1.0;
+          state.wear = clamp(state.wear + dt * 0.045, 0, 1);
+          for (let i = 0; i < dissolveIons.length; i += 1) {
+            dissolveIons[i].progress = (dissolveIons[i].progress + dt * 0.45) % 1.0;
+          }
+        }
+
+        for (let i = 0; i < bubbles.length; i += 1) {
+          bubbles[i].ry = (bubbles[i].ry + dt * bubbles[i].speed) % 1.0;
+        }
+
+        const cSz = fitCanvas(cellCanvas);
+        ctxC.setTransform(cSz.dpr, 0, 0, cSz.dpr, 0, 0);
+        drawCell(cSz.w, cSz.h);
+
+        if (!IS_BLIND || SHOW_CHART) {
+          const sSz = fitCanvas(scaleCanvas);
+          ctxS.setTransform(sSz.dpr, 0, 0, sSz.dpr, 0, 0);
+          drawScale(sSz.w, sSz.h);
+        }
+
+        window.requestAnimationFrame(frame);
+      }
+
+      window.requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>

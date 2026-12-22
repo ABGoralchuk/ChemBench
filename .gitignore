@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+.Python
+
+# Віртуальні оточення
+.venv/
+venv/
+env/
+ENV/
+
+# Збірки та архіви
+dist/
+build/
+*.zip
+*.spec
+
+# Тестування та перевірка коду
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Змінні середовища
+.env
+
+# macOS / Windows / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

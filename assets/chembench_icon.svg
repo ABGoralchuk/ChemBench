@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="ChemBench">
+  <defs>
+    <linearGradient id="badgeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#13264b" />
+      <stop offset="100%" stop-color="#0b152c" />
+    </linearGradient>
+    <linearGradient id="liquidGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#f0187a" />
+      <stop offset="52%" stop-color="#f84f4c" />
+      <stop offset="100%" stop-color="#ff9618" />
+    </linearGradient>
+    <linearGradient id="curveGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#18d4ff" />
+      <stop offset="50%" stop-color="#58e1ff" />
+      <stop offset="100%" stop-color="#22b8ff" />
+    </linearGradient>
+    <clipPath id="flaskLiquidClip">
+      <path d="M168 318 L344 318 L374 396 C380 412 368 426 350 426 L162 426 C144 426 132 412 138 396 Z" />
+    </clipPath>
+    <filter id="softGlow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="5" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Темно-синій округлий квадрат-бейдж -->
+  <rect x="12" y="12" width="488" height="488" rx="108" fill="url(#badgeGrad)" stroke="#1d3560" stroke-width="6" />
+  <rect x="28" y="28" width="456" height="456" rx="94" fill="none" stroke="rgba(160, 198, 255, 0.16)" stroke-width="3" />
+
+  <!-- Тонка світла S-крива титрування -->
+  <path
+    d="M52 376 L96 376 C152 376 154 256 220 256 L292 256 C358 256 360 136 416 136 L460 136"
+    fill="none"
+    stroke="url(#curveGrad)"
+    stroke-width="8"
+    stroke-linecap="round"
+    filter="url(#softGlow)"
+  />
+  <circle cx="256" cy="256" r="10" fill="#7beeff" filter="url(#softGlow)" />
+
+  <!-- Крапля над горлечком колби -->
+  <path
+    d="M256 64 C256 64 234 94 234 112 C234 125 244 134 256 134 C268 134 278 125 278 112 C278 94 256 64 256 64 Z"
+    fill="#ffffff"
+  />
+
+  <!-- Напівпрозора порожнина колби -->
+  <path
+    d="M220 166 L292 166 L292 238 L374 396 C380 412 368 426 350 426 L162 426 C144 426 132 412 138 396 L220 238 Z"
+    fill="rgba(220, 236, 255, 0.12)"
+  />
+
+  <!-- Рідина з градієнтом від малинового до золотисто-оранжевого -->
+  <g clip-path="url(#flaskLiquidClip)">
+    <rect x="130" y="318" width="252" height="114" fill="url(#liquidGrad)" />
+    <ellipse cx="256" cy="322" rx="88" ry="12" fill="rgba(255, 110, 175, 0.55)" />
+  </g>
+
+  <!-- Контур білої конічної колби Ерленмеєра -->
+  <path
+    d="M214 166 L298 166 M220 166 L220 238 L138 396 C132 412 144 426 162 426 L350 426 C368 426 380 412 374 396 L292 238 L292 166"
+    fill="none"
+    stroke="#ffffff"
+    stroke-width="14"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <!-- Обід горловини -->
+  <rect x="206" y="154" width="100" height="18" rx="9" fill="none" stroke="#ffffff" stroke-width="11" />
+
+  <!-- Відблиск скла та шкала об'єму -->
+  <line x1="230" y1="266" x2="176" y2="386" stroke="rgba(255,255,255,0.38)" stroke-width="9" stroke-linecap="round" />
+  <g stroke="#ffffff" stroke-width="5" stroke-linecap="round">
+    <line x1="296" y1="292" x2="274" y2="292" />
+    <line x1="306" y1="324" x2="288" y2="324" />
+    <line x1="316" y1="356" x2="288" y2="356" />
+    <line x1="326" y1="388" x2="304" y2="388" />
+    <line x1="296" y1="292" x2="326" y2="388" />
+  </g>
+</svg>

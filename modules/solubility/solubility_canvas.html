@@ -1,0 +1,1142 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ChemBench — Осадження та добуток розчинності</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #f4f7fb;
+      color: #102a43;
+      font-family: "Segoe UI", Arial, sans-serif;
+      overflow: hidden;
+    }
+    .shell {
+      display: grid;
+      grid-template-columns: 1.06fr 1fr;
+      gap: 12px;
+      height: 604px;
+      padding: 8px;
+    }
+    .panel {
+      background: #ffffff;
+      border: 1.5px solid #cfdbe9;
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 2px 8px rgba(16, 42, 67, 0.06);
+    }
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 12px;
+      background: #edf3fa;
+      border-bottom: 1px solid #d5e1ee;
+      font-size: 13px;
+      font-weight: 700;
+      color: #123b6d;
+    }
+    .chip {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #1e3a5f;
+      background: #dce8f6;
+      border: 1px solid #bfd3ea;
+      border-radius: 999px;
+      padding: 2px 9px;
+      white-space: nowrap;
+    }
+    .chip-warn {
+      background: #fef3c7;
+      border-color: #f59e0b;
+      color: #92400e;
+    }
+    .chip-ok {
+      background: #dcfce7;
+      border-color: #22c55e;
+      color: #166534;
+    }
+    .canvas-wrap {
+      position: relative;
+      flex: 1 1 auto;
+      min-height: 0;
+      width: 100%;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 12px;
+      border-top: 1px solid #d5e1ee;
+      background: #f8fbff;
+    }
+    .btn-group {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    button.btn {
+      font-family: "Segoe UI", Arial, sans-serif;
+      font-size: 13px;
+      font-weight: 700;
+      padding: 6px 14px;
+      border-radius: 8px;
+      border: 1px solid #123b6d;
+      background: #123b6d;
+      color: #ffffff;
+      cursor: pointer;
+      transition: background 0.12s ease, opacity 0.12s ease;
+      white-space: nowrap;
+    }
+    button.btn:hover:not(:disabled) { background: #1d4e89; }
+    button.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.btn-sec {
+      background: #ffffff;
+      color: #123b6d;
+      border: 1.5px solid #b5c7dc;
+    }
+    button.btn-sec:hover:not(:disabled) { background: #edf3fa; }
+    .status-text {
+      font-size: 12px;
+      font-weight: 600;
+      color: #334e68;
+      text-align: right;
+      line-height: 1.25;
+      max-width: 56%;
+    }
+    .blind-card {
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 28px;
+      text-align: center;
+      gap: 12px;
+      background: linear-gradient(180deg, #f8fbff 0%, #eef4fb 100%);
+    }
+    .blind-icon {
+      font-size: 40px;
+      line-height: 1;
+    }
+    .blind-title {
+      font-size: 16px;
+      font-weight: 800;
+      color: #123b6d;
+    }
+    .blind-desc {
+      font-size: 13.5px;
+      color: #486581;
+      max-width: 340px;
+      line-height: 1.5;
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <script>
+    window.SOLUBILITY_DATA = window.SOLUBILITY_DATA || null;
+  </script>
+
+  <div class="shell">
+    <!-- Ліва панель: стакан і піпетки -->
+    <div class="panel">
+      <div class="panel-header">
+        <span id="beakerTitle">🧪 Змішування розчинів</span>
+        <span id="eqChip" class="chip">Ag⁺ + Cl⁻ → AgCl↓</span>
+      </div>
+      <div class="canvas-wrap">
+        <canvas id="beakerCanvas"></canvas>
+      </div>
+      <div class="controls">
+        <div class="btn-group">
+          <button id="btnMix" class="btn" type="button">🧪 Змішати розчини</button>
+          <button id="btnReset" class="btn btn-sec" type="button">🔄 Скинути</button>
+        </div>
+        <div id="statusText" class="status-text">Готово до досліду</div>
+      </div>
+    </div>
+
+    <!-- Права панель: шкала Q vs ДР і діаграма концентрацій -->
+    <div class="panel">
+      <div class="panel-header">
+        <span>📊 Порівняння Q і ДР та концентрації йонів</span>
+        <span id="outcomeChip" class="chip">Очікуємо змішування</span>
+      </div>
+      <div id="blindCard" class="blind-card hidden">
+        <div class="blind-icon">🔒</div>
+        <div class="blind-title">Діаграму Q і ДР приховано до перевірки</div>
+        <div class="blind-desc">
+          Виконайте розрахунок за умовою задачі, оберіть прогноз і натисніть
+          <strong>«Змішати та перевірити»</strong>. За потреби викладач може
+          відкрити діаграму перемикачем у бічній панелі.
+        </div>
+      </div>
+      <div id="chartWrap" class="canvas-wrap">
+        <canvas id="chartCanvas"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const SUPERSCRIPT_DIGITS = {
+        "-": "⁻", "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴",
+        "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹",
+      };
+
+      function toSuperscript(n) {
+        return String(Math.trunc(n)).split("").map((ch) => SUPERSCRIPT_DIGITS[ch] || ch).join("");
+      }
+
+      function fmtUA(val, digits) {
+        return Number(val).toFixed(digits === undefined ? 2 : digits).replace(".", ",");
+      }
+
+      function fmtSciUA(val) {
+        const v = Number(val);
+        if (!Number.isFinite(v)) return "∞";
+        if (v === 0) return "0";
+        const a = Math.abs(v);
+        if (a >= 0.001 && a < 10000) {
+          const exp = Math.floor(Math.log10(a));
+          const dec = Math.max(0, 2 - exp);
+          return Number(v).toFixed(dec).replace(".", ",");
+        }
+        const parts = v.toExponential(2).split("e");
+        return parts[0].replace(".", ",") + " × 10" + toSuperscript(Number(parts[1]));
+      }
+
+      function clamp(x, lo, hi) { return Math.max(lo, Math.min(hi, x)); }
+      function lerp(a, b, t) { return a + (b - a) * t; }
+
+      function buildDemoFallback() {
+        return {
+          mode: "demo",
+          show_chart: true,
+          electrolyte: {
+            id: "PbI2",
+            formula_unicode: "PbI₂",
+            name_uk: "плюмбум(II) йодид",
+            cation_formula: "Pb²⁺",
+            anion_formula: "I⁻",
+            source1_formula: "Pb(NO₃)₂",
+            source2_formula: "KI",
+            solution1_rgba: "rgba(228, 238, 248, 0.55)",
+            solution2_rgba: "rgba(232, 242, 246, 0.52)",
+            precipitate_hex: "#eab308",
+            precipitate_texture: "golden_crystals",
+            precipitate_desc_uk: "яскраво-жовтий кристалічний осад («золотий дощ»)",
+            net_ionic_eq_unicode: "Pb²⁺ + 2I⁻ → PbI₂↓",
+          },
+          v1_ml: 25,
+          c1_mol_l: 5.0e-3,
+          v2_ml: 25,
+          c2_mol_l: 1.0e-2,
+          v_total_ml: 50,
+          c_cation_initial: 2.5e-3,
+          c_anion_initial: 5.0e-3,
+          c_cation_eq: 3.4e-4,
+          c_anion_eq: 6.8e-4,
+          ionic_product_q: 6.25e-8,
+          ksp: 8.5e-9,
+          will_precipitate: true,
+          status: "precipitate",
+          status_label_uk: "Q > ДР — утворюється яскраво-жовтий кристалічний осад («золотий дощ»)",
+          precipitate_mass_mg: 49.8,
+          mass_formatted_uk: "49,80 мг",
+          q_formatted_uk: fmtSciUA(6.25e-8),
+          ksp_formatted_uk: fmtSciUA(8.5e-9),
+        };
+      }
+
+      const RAW = window.SOLUBILITY_DATA || buildDemoFallback();
+      const MODE = RAW.mode || "demo";
+      const SHOW_CHART = RAW.show_chart !== false;
+      const IS_BLIND = MODE === "task_blind";
+      const IS_REVIEW = MODE === "task_review";
+      const EL = RAW.electrolyte;
+
+      // Елементи DOM
+      const beakerTitle = document.getElementById("beakerTitle");
+      const eqChip = document.getElementById("eqChip");
+      const outcomeChip = document.getElementById("outcomeChip");
+      const statusText = document.getElementById("statusText");
+      const btnMix = document.getElementById("btnMix");
+      const btnReset = document.getElementById("btnReset");
+      const blindCard = document.getElementById("blindCard");
+      const chartWrap = document.getElementById("chartWrap");
+      const beakerCanvas = document.getElementById("beakerCanvas");
+      const chartCanvas = document.getElementById("chartCanvas");
+      const bCtx = beakerCanvas.getContext("2d");
+      const cCtx = chartCanvas.getContext("2d");
+
+      beakerTitle.textContent = IS_BLIND
+        ? "🧪 Установка (перевірка задачі)"
+        : "🧪 " + EL.formula_unicode + " — " + EL.name_uk;
+      eqChip.textContent = EL.net_ionic_eq_unicode;
+
+      if (IS_BLIND && !SHOW_CHART) {
+        blindCard.classList.remove("hidden");
+        chartWrap.classList.add("hidden");
+        outcomeChip.textContent = "Приховано";
+      } else {
+        blindCard.classList.add("hidden");
+        chartWrap.classList.remove("hidden");
+      }
+
+      // Стан анімації змішування та осадження
+      const PARTICLE_COUNT = 126;
+      const anim = {
+        phase: IS_REVIEW ? "pouring" : "idle", // idle | pouring | settling | done
+        time: 0,
+        pourProgress: IS_REVIEW ? 0.0 : 0.0,
+        settleProgress: 0.0,
+        sedimentHeight: 0.0,
+        cloudAlpha: 0.0,
+        clock: 0,
+      };
+
+      const particles = [];
+      let seed = 4219;
+      function rand() {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        return seed / 4294967296;
+      }
+
+      function initParticles() {
+        particles.length = 0;
+        for (let i = 0; i < PARTICLE_COUNT; i += 1) {
+          particles.push({
+            rx: 0.08 + rand() * 0.84,     // нормалізована координата X усередині стакана
+            ry: 0.14 + rand() * 0.38,     // стартова позиція по висоті рідини
+            vx: (rand() - 0.5) * 0.12,
+            vy: 0.04 + rand() * 0.16,
+            size: EL.precipitate_texture === "gelatinous"
+              ? 3.2 + rand() * 3.8
+              : EL.precipitate_texture === "curdy"
+              ? 2.8 + rand() * 3.0
+              : EL.precipitate_texture === "golden_crystals"
+              ? 2.0 + rand() * 2.6
+              : 1.6 + rand() * 1.9,
+            delay: rand() * 1.15,
+            shimmerPhase: rand() * Math.PI * 2,
+            settled: false,
+            settleTarget: 0.02 + rand() * 0.96,
+            angle: rand() * Math.PI * 2,
+            spin: (rand() - 0.5) * 2.4,
+          });
+        }
+      }
+      initParticles();
+
+      function updateStatusUI() {
+        if (IS_BLIND) {
+          btnMix.disabled = true;
+          btnReset.disabled = true;
+          btnMix.textContent = "🔒 Очікуємо перевірки";
+          statusText.textContent = "Натисніть «Змішати та перевірити» під полотном";
+          outcomeChip.textContent = SHOW_CHART ? "Підказка викладача" : "Приховано";
+          outcomeChip.className = "chip";
+          return;
+        }
+        btnMix.disabled = anim.phase === "pouring" || anim.phase === "settling" || anim.phase === "done";
+        btnReset.disabled = anim.phase === "idle";
+        btnMix.textContent = anim.phase === "idle" ? "🧪 Змішати розчини" : "✓ Змішано";
+
+        if (anim.phase === "idle") {
+          statusText.textContent = "Готово до змішування";
+          outcomeChip.textContent = "До змішування";
+          outcomeChip.className = "chip";
+        } else if (anim.phase === "pouring") {
+          statusText.textContent = "Додавання розчинів із піпеток…";
+          outcomeChip.textContent = "Змішування…";
+          outcomeChip.className = "chip";
+        } else if (RAW.will_precipitate) {
+          statusText.textContent = anim.phase === "settling"
+            ? "Утворення та осідання осаду " + EL.formula_unicode + "…"
+            : "Осад " + EL.formula_unicode + " (" + (RAW.mass_formatted_uk || "") + ")";
+          outcomeChip.textContent = "Q > ДР · Осад!";
+          outcomeChip.className = "chip chip-warn";
+        } else {
+          statusText.textContent = "Прозорий розчин · осад не утворюється";
+          outcomeChip.textContent = RAW.status === "saturated" ? "Q = ДР · Насичений" : "Q < ДР · Немає осаду";
+          outcomeChip.className = "chip chip-ok";
+        }
+      }
+
+      btnMix.addEventListener("click", function () {
+        if (IS_BLIND || anim.phase !== "idle") return;
+        initParticles();
+        anim.phase = "pouring";
+        anim.time = 0;
+        anim.pourProgress = 0;
+        anim.settleProgress = 0;
+        anim.sedimentHeight = 0;
+        anim.cloudAlpha = 0;
+        updateStatusUI();
+      });
+
+      btnReset.addEventListener("click", function () {
+        if (IS_BLIND) return;
+        initParticles();
+        anim.phase = "idle";
+        anim.time = 0;
+        anim.pourProgress = 0;
+        anim.settleProgress = 0;
+        anim.sedimentHeight = 0;
+        anim.cloudAlpha = 0;
+        updateStatusUI();
+      });
+
+      updateStatusUI();
+
+      // HiDPI resize helper
+      function fitCanvas(canvas) {
+        const rect = canvas.parentElement.getBoundingClientRect();
+        const dpr = Math.max(1, window.devicePixelRatio || 1);
+        const w = Math.max(200, Math.floor(rect.width));
+        const h = Math.max(200, Math.floor(rect.height));
+        if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+          canvas.width = Math.floor(w * dpr);
+          canvas.height = Math.floor(h * dpr);
+        }
+        return { w, h, dpr };
+      }
+
+      function targetSedimentPx(beakerInnerH) {
+        if (!RAW.will_precipitate) return 0;
+        const mg = Math.max(0.0, Number(RAW.precipitate_mass_mg || 0));
+        // Плавна візуальна шкала: навіть мала маса дає видимий тонкий шар, велика — товстіший.
+        const norm = clamp(Math.log10(1 + mg * 1.4) / 2.6, 0.14, 1.0);
+        return beakerInnerH * (0.04 + 0.16 * norm);
+      }
+
+      function drawSideTag(ctx, x, y, width, align, title, line2, accentColor) {
+        const h = 48;
+        const left = align === "right" ? x - width : x;
+        ctx.save();
+        ctx.fillStyle = "#f8fbff";
+        ctx.strokeStyle = "#cbd8e6";
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.roundRect(left, y, width, h, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        // Кольоровий маркер-смужка з боку піпетки
+        ctx.fillStyle = accentColor;
+        const stripX = align === "right" ? left + width - 4 : left;
+        ctx.beginPath();
+        ctx.roundRect(stripX, y + 4, 4, h - 8, 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#0f2e57";
+        ctx.font = '700 12px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.fillText(title, left + 10, y + 7);
+
+        ctx.fillStyle = "#334e68";
+        ctx.font = '600 11px "Consolas", "Segoe UI", sans-serif';
+        ctx.fillText(line2, left + 10, y + 26);
+        ctx.restore();
+      }
+
+      function drawBeaker(w, h) {
+        const ctx = bCtx;
+        ctx.clearRect(0, 0, w, h);
+
+        // Фон лабораторного столу
+        const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
+        bgGrad.addColorStop(0, "#ffffff");
+        bgGrad.addColorStop(0.82, "#f3f7fc");
+        bgGrad.addColorStop(1, "#e2ebf4");
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, w, h);
+
+        // Лінія столу
+        const tableY = h - 38;
+        ctx.strokeStyle = "#b8cadc";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(16, tableY);
+        ctx.lineTo(w - 16, tableY);
+        ctx.stroke();
+
+        // Геометрія стакана
+        const cx = w * 0.5;
+        const bw = clamp(w * 0.38, 170, 235);
+        const bh = clamp(h * 0.44, 185, 235);
+        const bx = cx - bw / 2;
+        const by = tableY - bh - 4;
+        const innerPad = 5;
+        const ix = bx + innerPad;
+        const iw = bw - innerPad * 2;
+        const iyBot = by + bh - 6;
+        const iyMax = by + 28;
+        const innerH = iyBot - iyMax;
+
+        // Піпетки зверху
+        const pipGap = bw * 0.48;
+        const p1x = cx - pipGap / 2;
+        const p2x = cx + pipGap / 2;
+        const pipTop = 26;
+        const pipBodyBot = by - 58;
+        const pipTipBot = by - 22;
+        const pipW = 22;
+        const pourFrac = anim.phase === "idle" ? 0 : clamp(anim.pourProgress, 0, 1);
+
+        // Етикетки збоку від піпеток (без перекриття рідини!)
+        const tagW = clamp((w - bw) * 0.56, 128, 170);
+        const tagY = pipTop + 18;
+        const c1Txt = IS_BLIND ? "c₁ за умовою" : fmtSciUA(RAW.c1_mol_l) + " М";
+        const c2Txt = IS_BLIND ? "c₂ за умовою" : fmtSciUA(RAW.c2_mol_l) + " М";
+        drawSideTag(
+          ctx,
+          p1x - pipW / 2 - 12,
+          tagY,
+          tagW,
+          "right",
+          EL.source1_formula + " · " + fmtUA(RAW.v1_ml, 0) + " мл",
+          c1Txt,
+          EL.solution1_rgba === "rgba(125, 211, 252, 0.68)" ? "#0284c7" : "#4a78a8"
+        );
+        drawSideTag(
+          ctx,
+          p2x + pipW / 2 + 12,
+          tagY,
+          tagW,
+          "left",
+          EL.source2_formula + " · " + fmtUA(RAW.v2_ml, 0) + " мл",
+          c2Txt,
+          EL.solution2_rgba === "rgba(250, 224, 71, 0.72)" ? "#eab308" : "#0f766e"
+        );
+
+        // Функція малювання піпетки
+        function drawPipette(px, fillColor, levelFrac) {
+          ctx.save();
+          // Внутрішня рідина
+          const liqTop = lerp(pipTop + 16, pipBodyBot - 4, 1 - levelFrac);
+          ctx.fillStyle = fillColor;
+          ctx.fillRect(px - pipW / 2 + 2.5, liqTop, pipW - 5, Math.max(0, pipBodyBot - liqTop));
+
+          // Контур піпетки
+          ctx.strokeStyle = "#526d8a";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(px - pipW / 2, pipTop);
+          ctx.lineTo(px - pipW / 2, pipBodyBot);
+          ctx.lineTo(px - 3.5, pipTipBot);
+          ctx.lineTo(px + 3.5, pipTipBot);
+          ctx.lineTo(px + pipW / 2, pipBodyBot);
+          ctx.lineTo(px + pipW / 2, pipTop);
+          ctx.stroke();
+
+          // Груша / верхня кришка
+          ctx.fillStyle = "#dbe7f3";
+          ctx.strokeStyle = "#526d8a";
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.roundRect(px - pipW / 2 - 2, pipTop - 9, pipW + 4, 10, 4);
+          ctx.fill();
+          ctx.stroke();
+
+          // Риски градуювання
+          ctx.strokeStyle = "rgba(30, 58, 95, 0.45)";
+          ctx.lineWidth = 1;
+          for (let g = 1; g <= 4; g += 1) {
+            const gy = pipTop + ((pipBodyBot - pipTop) * g) / 5;
+            ctx.beginPath();
+            ctx.moveTo(px - pipW / 2 + 3, gy);
+            ctx.lineTo(px - pipW / 2 + 9, gy);
+            ctx.stroke();
+          }
+
+          // Блік скла
+          ctx.fillStyle = "rgba(255, 255, 255, 0.45)";
+          ctx.fillRect(px + pipW / 2 - 6, pipTop + 6, 3, pipBodyBot - pipTop - 10);
+          ctx.restore();
+        }
+
+        const p1Level = 1 - pourFrac * 0.85;
+        const p2Level = 1 - pourFrac * 0.85;
+        drawPipette(p1x, EL.solution1_rgba, p1Level);
+        drawPipette(p2x, EL.solution2_rgba, p2Level);
+
+        // Внутрішній фон стакана (м'який сіро-блакитний для чіткого контрасту білих осадів!)
+        const backGrad = ctx.createLinearGradient(bx, by, bx + bw, by);
+        backGrad.addColorStop(0, "#cfdbe8");
+        backGrad.addColorStop(0.5, "#e2eaf3");
+        backGrad.addColorStop(1, "#c8d6e6");
+        ctx.fillStyle = backGrad;
+        ctx.beginPath();
+        ctx.roundRect(bx + 2, by + 2, bw - 4, bh - 4, [0, 0, 14, 14]);
+        ctx.fill();
+
+        // Рівень рідини в стакані
+        const fillTargetFrac = clamp(0.45 + (RAW.v_total_ml / 200) * 0.42, 0.50, 0.86);
+        const curFillFrac = pourFrac * fillTargetFrac;
+        const liqH = curFillFrac * innerH;
+        const liqTop = iyBot - liqH;
+
+        // Струмені з піпеток під час лиття
+        if (anim.phase === "pouring") {
+          const wob = Math.sin(anim.clock * 18) * 1.4;
+          function drawStream(sx, col) {
+            ctx.save();
+            ctx.strokeStyle = col;
+            ctx.lineWidth = 4.2;
+            ctx.lineCap = "round";
+            ctx.beginPath();
+            ctx.moveTo(sx, pipTipBot);
+            ctx.quadraticCurveTo(sx + wob, (pipTipBot + liqTop) * 0.5, sx - wob * 0.4, Math.max(pipTipBot + 8, liqTop + 8));
+            ctx.stroke();
+            ctx.restore();
+          }
+          drawStream(p1x, EL.solution1_rgba.replace(/0\.\d+\)/, "0.92)"));
+          drawStream(p2x, EL.solution2_rgba.replace(/0\.\d+\)/, "0.92)"));
+        }
+
+        // Об'єм рідини у стакані
+        if (liqH > 1) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.roundRect(ix, liqTop, iw, liqH, [0, 0, 11, 11]);
+          ctx.clip();
+
+          // Колір суміші (м'яке поєднання двох розчинів)
+          const mixGrad = ctx.createLinearGradient(ix, liqTop, ix, iyBot);
+          if (EL.id === "CuOH2") {
+            mixGrad.addColorStop(0, "rgba(125, 211, 252, 0.55)");
+            mixGrad.addColorStop(1, "rgba(56, 189, 248, 0.62)");
+          } else if (EL.id === "Ag2CrO4") {
+            mixGrad.addColorStop(0, "rgba(253, 224, 71, 0.46)");
+            mixGrad.addColorStop(1, "rgba(245, 198, 52, 0.56)");
+          } else {
+            mixGrad.addColorStop(0, "rgba(203, 227, 247, 0.48)");
+            mixGrad.addColorStop(1, "rgba(165, 204, 237, 0.58)");
+          }
+          ctx.fillStyle = mixGrad;
+          ctx.fillRect(ix, liqTop, iw, liqH);
+
+          // Легкі вихори перемішування
+          if (anim.phase === "pouring" || (anim.phase === "settling" && !RAW.will_precipitate)) {
+            ctx.strokeStyle = "rgba(255, 255, 255, 0.45)";
+            ctx.lineWidth = 1.6;
+            for (let k = 0; k < 3; k += 1) {
+              const swY = liqTop + liqH * (0.28 + k * 0.22);
+              const shift = Math.sin(anim.clock * 4 + k * 1.9) * 18;
+              ctx.beginPath();
+              ctx.ellipse(cx + shift, swY, iw * 0.24, 6, 0, 0, Math.PI * 1.4);
+              ctx.stroke();
+            }
+          }
+
+          // Хмара помутніння осаду у зоні змішування
+          if (RAW.will_precipitate && anim.cloudAlpha > 0.01) {
+            const cGrad = ctx.createRadialGradient(
+              cx, liqTop + liqH * 0.42, 8,
+              cx, liqTop + liqH * 0.48, iw * 0.58
+            );
+            const cloudRgb = EL.id === "PbI2"
+              ? "234, 179, 8"
+              : EL.id === "Ag2CrO4"
+              ? "185, 28, 28"
+              : EL.id === "CuOH2"
+              ? "2, 132, 199"
+              : "248, 250, 252";
+            cGrad.addColorStop(0, "rgba(" + cloudRgb + ", " + (anim.cloudAlpha * 0.62).toFixed(3) + ")");
+            cGrad.addColorStop(1, "rgba(" + cloudRgb + ", 0)");
+            ctx.fillStyle = cGrad;
+            ctx.fillRect(ix, liqTop, iw, liqH);
+          }
+
+          // Осаджені та осідаючі частинки
+          if (RAW.will_precipitate && anim.phase !== "idle") {
+            const sedH = anim.sedimentHeight;
+            for (let i = 0; i < particles.length; i += 1) {
+              const p = particles[i];
+              if (anim.time < p.delay * 0.7) continue;
+              const px = ix + p.rx * iw;
+              const py = liqTop + p.ry * Math.max(12, liqH - sedH * 0.4);
+              if (py > iyBot - 2) continue;
+
+              ctx.save();
+              ctx.translate(px, py);
+              ctx.rotate(p.angle);
+              if (EL.precipitate_texture === "golden_crystals") {
+                const glow = 0.55 + 0.45 * Math.sin(anim.clock * 7 + p.shimmerPhase);
+                ctx.fillStyle = glow > 0.8 ? "#fef08a" : "#eab308";
+                ctx.strokeStyle = "#a16207";
+                ctx.lineWidth = 0.6;
+                ctx.beginPath();
+                ctx.moveTo(0, -p.size * 1.1);
+                ctx.lineTo(p.size * 0.85, 0);
+                ctx.lineTo(0, p.size * 1.1);
+                ctx.lineTo(-p.size * 0.85, 0);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+              } else if (EL.precipitate_texture === "gelatinous") {
+                ctx.fillStyle = "rgba(14, 165, 233, 0.72)";
+                ctx.beginPath();
+                ctx.ellipse(0, 0, p.size * 1.25, p.size * 0.78, 0, 0, Math.PI * 2);
+                ctx.fill();
+              } else if (EL.precipitate_texture === "brick_red") {
+                ctx.fillStyle = "#b91c1c";
+                ctx.beginPath();
+                ctx.arc(0, 0, p.size, 0, Math.PI * 2);
+                ctx.fill();
+              } else {
+                // Білий сирнистий або дрібнокристалічний осад із контрастним контуром
+                ctx.fillStyle = "#ffffff";
+                ctx.strokeStyle = "rgba(100, 116, 139, 0.42)";
+                ctx.lineWidth = 0.6;
+                ctx.beginPath();
+                ctx.arc(0, 0, p.size, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+              }
+              ctx.restore();
+            }
+
+            // Донний шар осаду (висота пропорційна масі осаду)
+            if (sedH > 0.8) {
+              const bedTop = iyBot - sedH;
+              const bedGrad = ctx.createLinearGradient(0, bedTop, 0, iyBot);
+              if (EL.id === "PbI2") {
+                bedGrad.addColorStop(0, "#facc15");
+                bedGrad.addColorStop(1, "#ca8a04");
+              } else if (EL.id === "Ag2CrO4") {
+                bedGrad.addColorStop(0, "#dc2626");
+                bedGrad.addColorStop(1, "#991b1b");
+              } else if (EL.id === "CuOH2") {
+                bedGrad.addColorStop(0, "#38bdf8");
+                bedGrad.addColorStop(1, "#0284c7");
+              } else {
+                bedGrad.addColorStop(0, "#ffffff");
+                bedGrad.addColorStop(1, "#dbe4ee");
+              }
+              ctx.fillStyle = bedGrad;
+              ctx.beginPath();
+              ctx.moveTo(ix, iyBot);
+              ctx.lineTo(ix, bedTop + 3);
+              ctx.quadraticCurveTo(cx - iw * 0.22, bedTop - 2.5, cx, bedTop + 1);
+              ctx.quadraticCurveTo(cx + iw * 0.22, bedTop + 4, ix + iw, bedTop + 2);
+              ctx.lineTo(ix + iw, iyBot);
+              ctx.closePath();
+              ctx.fill();
+
+              // Золотисті іскорки на поверхні осаду PbI₂
+              if (EL.precipitate_texture === "golden_crystals") {
+                for (let s = 0; s < 14; s += 1) {
+                  const sx = ix + ((s + 0.5) / 14) * iw;
+                  const sy = bedTop + 3 + (s % 3) * (sedH * 0.22);
+                  const br = Math.sin(anim.clock * 6 + s * 1.7);
+                  if (br > 0.25) {
+                    ctx.fillStyle = "rgba(254, 249, 195, " + (0.6 + br * 0.4).toFixed(2) + ")";
+                    ctx.beginPath();
+                    ctx.arc(sx, Math.min(iyBot - 2, sy), 1.8, 0, Math.PI * 2);
+                    ctx.fill();
+                  }
+                }
+              }
+            }
+          }
+
+          ctx.restore();
+
+          // Меніск рідини
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(ix + 2, liqTop);
+          ctx.quadraticCurveTo(cx, liqTop + 3, ix + iw - 2, liqTop);
+          ctx.stroke();
+        }
+
+        // Контур скляного стакана
+        ctx.strokeStyle = "#3f5b78";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(bx - 6, by);
+        ctx.lineTo(bx, by + 6);
+        ctx.lineTo(bx, by + bh - 14);
+        ctx.quadraticCurveTo(bx, by + bh, bx + 14, by + bh);
+        ctx.lineTo(bx + bw - 14, by + bh);
+        ctx.quadraticCurveTo(bx + bw, by + bh, bx + bw, by + bh - 14);
+        ctx.lineTo(bx + bw, by + 6);
+        ctx.lineTo(bx + bw + 6, by);
+        ctx.stroke();
+
+        // Мірні риски на стакані (мл)
+        ctx.fillStyle = "#334e68";
+        ctx.strokeStyle = "#5b7692";
+        ctx.lineWidth = 1.2;
+        ctx.font = '600 10px "Consolas", sans-serif';
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        const ticks = [50, 100, 150, 200];
+        for (let i = 0; i < ticks.length; i += 1) {
+          const frac = (ticks[i] / 220) * 0.88;
+          const ty = iyBot - frac * innerH;
+          if (ty < by + 20) continue;
+          ctx.beginPath();
+          ctx.moveTo(bx + 8, ty);
+          ctx.lineTo(bx + 20, ty);
+          ctx.stroke();
+          ctx.fillText(ticks[i] + " мл", bx + 24, ty);
+        }
+
+        // Скляний блік праворуч
+        ctx.fillStyle = "rgba(255, 255, 255, 0.36)";
+        ctx.fillRect(bx + bw - 16, by + 16, 7, bh - 34);
+
+        // Підпис об'єму під стаканом на столі
+        ctx.fillStyle = "#1e3a5f";
+        ctx.font = '700 12px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        const vShown = anim.phase === "idle" ? 0 : RAW.v_total_ml * pourFrac;
+        ctx.fillText(
+          "Загальний об'єм у стакані: " + fmtUA(vShown, 0) + " / " + fmtUA(RAW.v_total_ml, 0) + " мл",
+          cx,
+          tableY + 11
+        );
+      }
+
+      function drawCharts(w, h) {
+        if (IS_BLIND && !SHOW_CHART) return;
+        const ctx = cCtx;
+        ctx.clearRect(0, 0, w, h);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, w, h);
+
+        const padL = 22;
+        const padR = 22;
+        const plotW = w - padL - padR;
+
+        // === ВЕРХНІЙ БЛОК: логарифмічна шкала lg(Q) і lg(ДР) ===
+        const lgK = Math.log10(Math.max(1e-30, RAW.ksp));
+        const lgQ = RAW.ionic_product_q > 0 ? Math.log10(RAW.ionic_product_q) : lgK - 5;
+        const span = Math.max(4.5, Math.abs(lgQ - lgK) + 1.8);
+        const minLg = lgK - span;
+        const maxLg = lgK + span;
+        const xOfLg = (val) => padL + clamp((val - minLg) / (maxLg - minLg), 0, 1) * plotW;
+
+        ctx.fillStyle = "#123b6d";
+        ctx.font = '700 13px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.fillText("Логарифмічна шкала порівняння lg(Q) і lg(ДР)", padL, 14);
+
+        const barY = 74;
+        const barH = 26;
+        const kX = xOfLg(lgK);
+
+        // Зона ненасиченості (зліва) та утворення осаду (справа)
+        ctx.fillStyle = "#dcfce7";
+        ctx.beginPath();
+        ctx.roundRect(padL, barY, Math.max(4, kX - padL), barH, [8, 0, 0, 8]);
+        ctx.fill();
+
+        ctx.fillStyle = "#fde68a";
+        ctx.beginPath();
+        ctx.roundRect(kX, barY, Math.max(4, padL + plotW - kX), barH, [0, 8, 8, 0]);
+        ctx.fill();
+
+        ctx.strokeStyle = "#64748b";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(padL, barY, plotW, barH, 8);
+        ctx.stroke();
+
+        // Підписи зон над шкалою
+        ctx.font = '700 11px "Segoe UI", Arial, sans-serif';
+        ctx.fillStyle = "#166534";
+        ctx.textAlign = "left";
+        ctx.fillText("Ненасичений розчин (Q < ДР)", padL, barY - 22);
+        ctx.fillStyle = "#92400e";
+        ctx.textAlign = "right";
+        ctx.fillText("Утворення осаду (Q > ДР)", padL + plotW, barY - 22);
+
+        // Вертикальна межа насичення lg(ДР)
+        ctx.strokeStyle = "#0f172a";
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(kX, barY - 8);
+        ctx.lineTo(kX, barY + barH + 8);
+        ctx.stroke();
+
+        ctx.fillStyle = "#0f172a";
+        ctx.font = '700 10.5px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = "center";
+        ctx.fillText("lg(ДР) = " + fmtUA(lgK, 2), kX, barY + barH + 14);
+
+        // Маркер lg(Q) (анімується під час змішування)
+        const qReveal = anim.phase === "idle" ? 0.0 : clamp(anim.pourProgress, 0, 1);
+        const showQ = !IS_BLIND || SHOW_CHART;
+        if (showQ) {
+          const targetX = xOfLg(lgQ);
+          const qX = lerp(padL + 10, targetX, anim.phase === "idle" ? 0.0 : 0.25 + 0.75 * qReveal);
+          if (anim.phase !== "idle" || IS_BLIND || IS_REVIEW) {
+            const qDrawX = anim.phase === "idle" ? targetX : qX;
+            ctx.fillStyle = RAW.will_precipitate ? "#b91c1c" : "#15803d";
+            ctx.strokeStyle = "#ffffff";
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(qDrawX, barY + barH / 2, 10, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = "#ffffff";
+            ctx.font = '800 10px "Segoe UI", Arial, sans-serif';
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText("Q", qDrawX, barY + barH / 2 + 0.5);
+          }
+        }
+
+        // Текстове порівняння Q і ДР (виключно Unicode-степені!)
+        const readoutY = barY + barH + 40;
+        ctx.fillStyle = "#eef4fb";
+        ctx.strokeStyle = "#cfdbe9";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(padL, readoutY, plotW, 38, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "#102a43";
+        ctx.font = '700 12.5px "Consolas", "Segoe UI", sans-serif';
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        const qDisp = IS_BLIND ? "?" : fmtSciUA(RAW.ionic_product_q);
+        ctx.fillText(
+          "Q = " + qDisp + "  |  ДР = " + fmtSciUA(RAW.ksp),
+          padL + plotW / 2,
+          readoutY + 19
+        );
+
+        // Роздільна лінія між блоками
+        const divY = 198;
+        ctx.strokeStyle = "#dce6f2";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(padL, divY);
+        ctx.lineTo(padL + plotW, divY);
+        ctx.stroke();
+
+        // === НИЖНІЙ БЛОК: стовпчикова діаграма концентрацій йонів ===
+        ctx.fillStyle = "#123b6d";
+        ctx.font = '700 13px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.fillText("Концентрації йонів до та після осадження (лог. шкала)", padL, divY + 14);
+
+        const chTop = divY + 56;
+        const chBot = h - 54;
+        const chH = Math.max(100, chBot - chTop);
+
+        const cMinExp = Math.floor(Math.min(
+          Math.log10(Math.max(1e-18, RAW.c_cation_eq)),
+          Math.log10(Math.max(1e-18, RAW.c_anion_eq)),
+          Math.log10(Math.max(1e-18, RAW.c_cation_initial)),
+          Math.log10(Math.max(1e-18, RAW.c_anion_initial))
+        )) - 1;
+        const cMaxExp = Math.ceil(Math.max(
+          Math.log10(Math.max(1e-18, RAW.c_cation_initial)),
+          Math.log10(Math.max(1e-18, RAW.c_anion_initial)),
+          -2
+        )) + 0.5;
+
+        const barHOf = (val) => {
+          const lg = Math.log10(Math.max(Math.pow(10, cMinExp), val));
+          return clamp((lg - cMinExp) / (cMaxExp - cMinExp), 0.04, 1) * chH;
+        };
+
+        // Горизонтальна сітка
+        ctx.strokeStyle = "#e6eef6";
+        ctx.lineWidth = 1;
+        const gridSteps = 4;
+        for (let i = 0; i <= gridSteps; i += 1) {
+          const gy = chTop + (chH * i) / gridSteps;
+          ctx.beginPath();
+          ctx.moveTo(padL + 16, gy);
+          ctx.lineTo(padL + plotW - 10, gy);
+          ctx.stroke();
+        }
+
+        // Базова вісь
+        ctx.strokeStyle = "#64748b";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(padL + 16, chBot);
+        ctx.lineTo(padL + plotW - 10, chBot);
+        ctx.stroke();
+
+        // Плавний прогрес відображення стовпців "після осадження"
+        const afterFrac = anim.phase === "idle"
+          ? 0.0
+          : anim.phase === "pouring"
+          ? clamp(anim.pourProgress * 0.4, 0, 0.4)
+          : anim.phase === "settling"
+          ? clamp(0.4 + anim.settleProgress * 0.6, 0.4, 1)
+          : 1.0;
+
+        const groups = [
+          {
+            label: "[" + EL.cation_formula + "]",
+            before: RAW.c_cation_initial,
+            after: RAW.c_cation_eq,
+            colorBefore: "#93c5fd",
+            colorAfter: "#1d4ed8",
+          },
+          {
+            label: "[" + EL.anion_formula + "]",
+            before: RAW.c_anion_initial,
+            after: RAW.c_anion_eq,
+            colorBefore: "#fcd34d",
+            colorAfter: "#b45309",
+          },
+        ];
+
+        const areaW = plotW - 26;
+        const gSlot = areaW / 2;
+        const barW = clamp(gSlot * 0.28, 36, 58);
+
+        for (let g = 0; g < groups.length; g += 1) {
+          const grp = groups[g];
+          const gcx = padL + 16 + gSlot * (g + 0.5);
+          const xBefore = gcx - barW - 5;
+          const xAfter = gcx + 5;
+
+          const hBefore = barHOf(grp.before);
+          const hAfterTarget = barHOf(grp.after);
+          const hAfter = lerp(hBefore, hAfterTarget, afterFrac);
+
+          // Стовпець "До осадження"
+          ctx.fillStyle = grp.colorBefore;
+          ctx.strokeStyle = "#475569";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.roundRect(xBefore, chBot - hBefore, barW, hBefore, [6, 6, 0, 0]);
+          ctx.fill();
+          ctx.stroke();
+
+          // Стовпець "Після осадження"
+          ctx.fillStyle = grp.colorAfter;
+          ctx.beginPath();
+          ctx.roundRect(xAfter, chBot - hAfter, barW, hAfter, [6, 6, 0, 0]);
+          ctx.fill();
+          ctx.stroke();
+
+          // Значення над стовпцями
+          ctx.fillStyle = "#102a43";
+          ctx.font = '700 10.2px "Consolas", "Segoe UI", sans-serif';
+          ctx.textAlign = "center";
+          ctx.textBaseline = "bottom";
+          ctx.fillText(fmtSciUA(grp.before), xBefore + barW / 2, chBot - hBefore - 4);
+          ctx.fillText(
+            fmtSciUA(anim.phase === "idle" ? grp.before : grp.after),
+            xAfter + barW / 2,
+            chBot - hAfter - 4
+          );
+
+          // Підпис йона
+          ctx.fillStyle = "#0f2e57";
+          ctx.font = '700 12.5px "Segoe UI", Arial, sans-serif';
+          ctx.textBaseline = "top";
+          ctx.fillText(grp.label, gcx, chBot + 8);
+        }
+
+        // Легенда внизу діаграми
+        const legY = h - 22;
+        ctx.font = '600 11px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+
+        ctx.fillStyle = "#93c5fd";
+        ctx.fillRect(padL + 16, legY - 5, 14, 10);
+        ctx.fillStyle = "#334e68";
+        ctx.fillText("До осадження (після розбавлення)", padL + 35, legY);
+
+        ctx.fillStyle = "#1d4ed8";
+        ctx.fillRect(padL + 245, legY - 5, 14, 10);
+        ctx.fillStyle = "#334e68";
+        ctx.fillText("Після осадження", padL + 264, legY);
+      }
+
+      let lastTs = 0;
+      function frame(ts) {
+        if (lastTs === 0) lastTs = ts;
+        const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
+        lastTs = ts;
+        anim.clock += dt;
+
+        const bSize = fitCanvas(beakerCanvas);
+        bCtx.setTransform(bSize.dpr, 0, 0, bSize.dpr, 0, 0);
+
+        const cSize = (!IS_BLIND || SHOW_CHART) ? fitCanvas(chartCanvas) : null;
+        if (cSize) cCtx.setTransform(cSize.dpr, 0, 0, cSize.dpr, 0, 0);
+
+        const maxSed = targetSedimentPx(clamp(bSize.h * 0.44, 185, 235) - 34);
+
+        if (anim.phase === "pouring") {
+          anim.time += dt;
+          anim.pourProgress = clamp(anim.time / 1.45, 0, 1);
+          if (RAW.will_precipitate && anim.pourProgress > 0.35) {
+            anim.cloudAlpha = clamp((anim.pourProgress - 0.35) / 0.65, 0, 1);
+          }
+          if (anim.pourProgress >= 1.0) {
+            anim.phase = "settling";
+            anim.settleProgress = 0;
+            updateStatusUI();
+          }
+        } else if (anim.phase === "settling") {
+          anim.time += dt;
+          anim.settleProgress = clamp(anim.settleProgress + dt / 2.6, 0, 1);
+          if (RAW.will_precipitate) {
+            // Частинки осідають вниз, утворюючи шар осаду на дні
+            for (let i = 0; i < particles.length; i += 1) {
+              const p = particles[i];
+              p.ry = clamp(p.ry + p.vy * dt * 1.15, 0.08, 0.99);
+              p.rx = clamp(p.rx + Math.sin(anim.clock * 2.5 + p.shimmerPhase) * dt * 0.025, 0.05, 0.95);
+              p.angle += p.spin * dt;
+            }
+            anim.sedimentHeight = lerp(0, maxSed, Math.pow(anim.settleProgress, 0.85));
+            anim.cloudAlpha = lerp(1.0, 0.12, anim.settleProgress);
+          }
+          if (anim.settleProgress >= 1.0) {
+            anim.phase = "done";
+            anim.sedimentHeight = maxSed;
+            updateStatusUI();
+          }
+        }
+
+        drawBeaker(bSize.w, bSize.h);
+        if (cSize) drawCharts(cSize.w, cSize.h);
+
+        window.requestAnimationFrame(frame);
+      }
+
+      window.requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>

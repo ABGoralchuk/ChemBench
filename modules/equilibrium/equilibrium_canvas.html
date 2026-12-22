@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ChemBench — Хімічна рівновага (інтерактивна симуляція)</title>
+  <script id="equilibrium-data-slot">
+    window.EQUILIBRIUM_DATA = window.EQUILIBRIUM_DATA || null;
+  </script>
+  <style>
+    :root {
+      --bg: #eef3f9;
+      --surface: #ffffff;
+      --surface-soft: #f5f8fc;
+      --border: #cfdbe8;
+      --text: #142235;
+      --muted: #4b617b;
+      --primary: #1456a0;
+      --ok: #137a43;
+      --warn: #b45309;
+      --shadow: 0 4px 18px rgba(20, 34, 53, 0.08);
+      --font-sans: "Segoe UI", Arial, sans-serif;
+      --font-mono: "Consolas", "Courier New", monospace;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      background: var(--bg); color: var(--text); font-family: var(--font-sans);
+      overflow-x: hidden;
+    }
+    .app-shell {
+      display: flex; flex-direction: column; gap: 9px;
+      padding: 8px 10px 10px; width: 100%; height: 100vh;
+      min-height: 550px; max-height: 670px; max-width: 1920px; margin: 0 auto;
+    }
+    .workspace-grid {
+      flex: 1 1 auto; min-height: 0;
+      display: grid; grid-template-columns: minmax(360px, 0.96fr) minmax(400px, 1.04fr);
+      gap: 12px;
+    }
+    .panel-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; box-shadow: var(--shadow);
+      display: flex; flex-direction: column; min-height: 0; overflow: hidden;
+    }
+    .panel-header {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 8px; padding: 7px 14px; border-bottom: 1px solid var(--border);
+      background: var(--surface-soft); flex: 0 0 auto; flex-wrap: wrap;
+    }
+    .panel-title { font-size: 13.5px; font-weight: 700; color: #123b6d; white-space: nowrap; }
+    .chip {
+      font-size: 12px; font-weight: 700; color: #1e4268;
+      background: #e6f0fc; border: 1px solid #c6dbf4;
+      padding: 2px 10px; border-radius: 999px; white-space: nowrap;
+    }
+    .chip.warn { background: #fef3c7; border-color: #f59e0b; color: #92400e; }
+    .canvas-wrap { position: relative; flex: 1 1 auto; min-height: 220px; width: 100%; }
+    .canvas-wrap canvas { display: block; width: 100%; height: 100%; }
+    .is-hidden { display: none !important; }
+    .blind-overlay {
+      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+      padding: 24px; background: linear-gradient(160deg, #f4f8fc 0%, #e7f0fa 100%); z-index: 4;
+    }
+    .blind-card {
+      max-width: 420px; width: 100%; background: #fff; border: 1.5px solid #bfd2e6;
+      border-radius: 16px; box-shadow: 0 10px 26px rgba(18, 59, 109, 0.10);
+      padding: 22px 24px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px;
+    }
+    .blind-icon {
+      width: 48px; height: 48px; border-radius: 14px; background: #e6f0fc;
+      border: 1px solid #c4daf4; color: #1456a0; display: flex; align-items: center;
+      justify-content: center; font-size: 24px; font-weight: 800;
+    }
+    .blind-card h3 { margin: 0; font-size: 18px; font-weight: 800; color: #123b6d; }
+    .blind-card p { margin: 0; font-size: 14px; line-height: 1.48; color: #334e68; font-weight: 500; }
+    .controls-bar {
+      flex: 0 0 auto; background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; box-shadow: var(--shadow); padding: 7px 14px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .btn-group { display: flex; align-items: center; gap: 6px; }
+    button.ctrl-btn {
+      font-family: var(--font-sans); font-size: 13px; font-weight: 700;
+      padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border);
+      background: #f8fafd; color: var(--text); cursor: pointer; white-space: nowrap;
+    }
+    button.ctrl-btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .pill {
+      font-family: var(--font-mono); font-size: 12.5px; font-weight: 700;
+      background: #102033; color: #e2eeff; border-radius: 7px; padding: 4px 10px; white-space: nowrap;
+    }
+    @media (max-width: 860px) {
+      .app-shell { height: auto; max-height: none; }
+      .workspace-grid { grid-template-columns: 1fr; }
+      .canvas-wrap { min-height: 330px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <div class="workspace-grid">
+      <section class="panel-card" aria-label="Реакційна посудина">
+        <div class="panel-header">
+          <span class="panel-title" id="vesselTitle">N₂O₄(г) ⇌ 2NO₂(г)</span>
+          <span class="chip" id="distChip">Динамічна рівновага</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="vesselCanvas"></canvas>
+        </div>
+      </section>
+
+      <section class="panel-card" aria-label="Графік концентрацій та шкала Q vs K">
+        <div class="panel-header">
+          <span class="panel-title">Релаксація концентрацій у часі</span>
+          <span class="chip" id="dhChip">ΔH° = +57,2 кДж/моль</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="chartCanvas"></canvas>
+          <div class="blind-overlay is-hidden" id="blindOverlay">
+            <div class="blind-card">
+              <div class="blind-icon">?</div>
+              <h3 id="blindTitle">Режим задачі</h3>
+              <p id="blindDesc">Графік концентрацій і результат збурення приховано до перевірки. Спрогнозуйте напрям зміщення за принципом Ле Шательє.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="controls-bar">
+      <div class="btn-group">
+        <button type="button" class="ctrl-btn primary" id="btnReplay">▶ Повторити збурення</button>
+        <button type="button" class="ctrl-btn" id="btnPause">⏸ Пауза</button>
+      </div>
+      <div class="btn-group">
+        <span class="pill" id="timePill">t = 0,0 с</span>
+        <span class="pill" id="tempPill">t = 25,0 °C · V = 1,0 л</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      function fmtUA(val, digits) {
+        return Number(val).toFixed(digits === undefined ? 2 : digits).replace(".", ",");
+      }
+      const SUPERSCRIPT_DIGITS = {
+        "-": "⁻", "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴",
+        "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹",
+      };
+      function toSuperscript(n) {
+        return String(Math.trunc(n)).split("").map((ch) => SUPERSCRIPT_DIGITS[ch] || ch).join("");
+      }
+      function fmtSciUA(val) {
+        const v = Number(val);
+        if (!Number.isFinite(v)) return "∞";
+        if (v === 0) return "0";
+        const a = Math.abs(v);
+        if (a >= 0.001 && a < 10000) return fmtUA(v, a < 0.05 ? 4 : 3);
+        const parts = v.toExponential(2).split("e");
+        return parts[0].replace(".", ",") + " × 10" + toSuperscript(Number(parts[1]));
+      }
+      function clamp(x, lo, hi) { return Math.max(lo, Math.min(hi, x)); }
+      function lerp(a, b, t) { return a + (b - a) * t; }
+
+      function buildDemoData() {
+        const n = 81;
+        const times = [];
+        const n2o4 = [];
+        const no2 = [];
+        const vols = [];
+        const temps = [];
+        const qVals = [];
+        const kVals = [];
+        const vFwd = [];
+        const vRev = [];
+        for (let i = 0; i < n; i += 1) {
+          const t = (i / (n - 1)) * 20.0;
+          const after = t >= 5.0;
+          const f = after ? 1 - Math.exp(-(t - 5.0) / 2.6) : 0;
+          times.push(Number(t.toFixed(2)));
+          n2o4.push(Number(lerp(0.042, 0.025, f).toFixed(5)));
+          no2.push(Number(lerp(0.016, 0.050, f).toFixed(5)));
+          vols.push(1.0);
+          temps.push(after ? 55.0 : 25.0);
+          qVals.push(after ? lerp(0.00592, 0.052, f) : 0.00592);
+          kVals.push(after ? 0.052 : 0.00592);
+          vFwd.push(after ? 1.45 * (1 + 0.45 * (1 - f)) : 1.0);
+          vRev.push(after ? 1.45 * (1 - 0.4 * (1 - f)) : 1.0);
+        }
+        return {
+          mode: "demo",
+          show_chart: true,
+          system: {
+            id: "n2o4_no2",
+            name_uk: "Дисоціація динітроген тетраоксиду",
+            equation_unicode: "N₂O₄(г) ⇌ 2NO₂(г)",
+            phase: "gas",
+            delta_h_kj_mol: 57.2,
+            delta_n: 1,
+            species: [
+              { key: "N2O4", formula: "N₂O₄", color: "#64748b", coeff: -1 },
+              { key: "NO2", formula: "NO₂", color: "#b45309", coeff: 2 },
+            ],
+          },
+          disturbance: "heat",
+          disturbance_label_uk: "🔥 Нагрівання системи",
+          disturbance_time_s: 5.0,
+          catalyst_active: false,
+          times: times,
+          concentrations: { N2O4: n2o4, NO2: no2 },
+          volumes: vols,
+          temps: temps,
+          q_values: qVals,
+          k_values: kVals,
+          v_forward: vFwd,
+          v_reverse: vRev,
+        };
+      }
+
+      const RAW = (window.EQUILIBRIUM_DATA && window.EQUILIBRIUM_DATA.system) ? window.EQUILIBRIUM_DATA : buildDemoData();
+      const MODE = (RAW.mode === "task_blind" || RAW.mode === "task_review") ? RAW.mode : "demo";
+      const SHOW_CHART = MODE === "demo" ? true : Boolean(RAW.show_chart);
+      const IS_BLIND = MODE === "task_blind";
+      const IS_REVIEW = MODE === "task_review";
+      const T_DIST = Number(RAW.disturbance_time_s || 5.0);
+      const T_END = Number(RAW.times[RAW.times.length - 1] || 20.0);
+
+      const vesselCanvas = document.getElementById("vesselCanvas");
+      const vCtx = vesselCanvas.getContext("2d");
+      const chartCanvas = document.getElementById("chartCanvas");
+      const cCtx = chartCanvas.getContext("2d");
+      const vesselTitle = document.getElementById("vesselTitle");
+      const distChip = document.getElementById("distChip");
+      const dhChip = document.getElementById("dhChip");
+      const blindOverlay = document.getElementById("blindOverlay");
+      const blindTitle = document.getElementById("blindTitle");
+      const blindDesc = document.getElementById("blindDesc");
+      const timePill = document.getElementById("timePill");
+      const tempPill = document.getElementById("tempPill");
+      const btnReplay = document.getElementById("btnReplay");
+      const btnPause = document.getElementById("btnPause");
+
+      vesselTitle.textContent = RAW.system.equation_unicode;
+      const signH = RAW.system.delta_h_kj_mol > 0 ? "+" : "";
+      dhChip.textContent = "ΔH° = " + signH + fmtUA(RAW.system.delta_h_kj_mol, 1) + " кДж/моль";
+      if (IS_BLIND) {
+        distChip.textContent = "Очікує перевірки";
+        distChip.classList.add("warn");
+      } else {
+        distChip.textContent = RAW.disturbance_label_uk;
+      }
+      if (!SHOW_CHART) {
+        blindOverlay.classList.remove("is-hidden");
+        if (IS_REVIEW) {
+          blindTitle.textContent = "Графік приховано викладачем";
+          blindDesc.textContent = "Увімкніть перемикач у лівій панелі, щоб повернутися до графіка релаксації.";
+        }
+      }
+
+      const anim = {
+        simTime: IS_BLIND ? 2.5 : (RAW.disturbance === "none" ? 2.5 : 0.0),
+        playing: !IS_BLIND && RAW.disturbance !== "none",
+        speed: 2.2, // 20 с моделі ≈ 9 с анімації.
+        clock: 0.0,
+      };
+
+      btnReplay.addEventListener("click", function () {
+        if (IS_BLIND) return;
+        anim.simTime = 0.0;
+        anim.playing = true;
+      });
+      btnPause.addEventListener("click", function () {
+        anim.playing = !anim.playing;
+        btnPause.textContent = anim.playing ? "⏸ Пауза" : "▶ Продовжити";
+      });
+
+      const vSize = { w: 480, h: 460 };
+      const cSize = { w: 500, h: 460 };
+      function syncSize(canvas, ctx, target) {
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        const bw = Math.round(rect.width * dpr);
+        const bh = Math.round(rect.height * dpr);
+        if (canvas.width !== bw || canvas.height !== bh) { canvas.width = bw; canvas.height = bh; }
+        target.w = rect.width; target.h = rect.height;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      function refreshAll() { syncSize(vesselCanvas, vCtx, vSize); syncSize(chartCanvas, cCtx, cSize); }
+      if (typeof ResizeObserver !== "undefined") {
+        const ro = new ResizeObserver(refreshAll);
+        ro.observe(vesselCanvas.parentElement);
+        ro.observe(chartCanvas.parentElement);
+      }
+      window.addEventListener("resize", refreshAll);
+      refreshAll();
+
+      function sampleAt(t) {
+        const times = RAW.times;
+        const maxIdx = times.length - 1;
+        const frac = clamp(t / T_END, 0, 1) * maxIdx;
+        const i0 = Math.floor(frac);
+        const i1 = Math.min(maxIdx, i0 + 1);
+        const a = frac - i0;
+        const concs = {};
+        for (let s = 0; s < RAW.system.species.length; s += 1) {
+          const key = RAW.system.species[s].key;
+          const arr = RAW.concentrations[key];
+          concs[key] = lerp(arr[i0], arr[i1], a);
+        }
+        return {
+          t: lerp(times[i0], times[i1], a),
+          concs: concs,
+          vol: lerp(RAW.volumes[i0], RAW.volumes[i1], a),
+          temp: lerp(RAW.temps[i0], RAW.temps[i1], a),
+          q: lerp(RAW.q_values[i0], RAW.q_values[i1], a),
+          k: lerp(RAW.k_values[i0], RAW.k_values[i1], a),
+          vf: lerp(RAW.v_forward[i0], RAW.v_forward[i1], a),
+          vr: lerp(RAW.v_reverse[i0], RAW.v_reverse[i1], a),
+        };
+      }
+
+      // Молекули всередині посудини.
+      const N_MOL = 48;
+      const mols = [];
+      for (let i = 0; i < N_MOL; i += 1) {
+        const ang = i * 2.39996 + Math.random() * 0.4;
+        mols.push({
+          x: 0.08 + Math.random() * 0.84,
+          y: 0.1 + Math.random() * 0.8,
+          vx: Math.cos(ang) * (0.6 + Math.random() * 0.6),
+          vy: Math.sin(ang) * (0.6 + Math.random() * 0.6),
+          r: 4.5,
+          speciesIdx: i % RAW.system.species.length,
+        });
+      }
+
+      function reassignSpecies(concs) {
+        const sp = RAW.system.species;
+        let sum = 0;
+        for (let i = 0; i < sp.length; i += 1) sum += Math.max(0, concs[sp[i].key] || 0);
+        if (sum <= 1e-12) return;
+        let cursor = 0;
+        for (let i = 0; i < sp.length; i += 1) {
+          const share = Math.round(((concs[sp[i].key] || 0) / sum) * N_MOL);
+          const end = (i === sp.length - 1) ? N_MOL : Math.min(N_MOL, cursor + share);
+          for (let j = cursor; j < end; j += 1) mols[j].speciesIdx = i;
+          cursor = end;
+        }
+      }
+
+      function drawVessel(snap) {
+        const ctx = vCtx;
+        const w = vSize.w;
+        const h = vSize.h;
+        ctx.clearRect(0, 0, w, h);
+
+        const bg = ctx.createLinearGradient(0, 0, 0, h);
+        bg.addColorStop(0, "#f7fbff");
+        bg.addColorStop(1, "#e9f1fa");
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, w, h);
+
+        const arrowAreaH = 74;
+        const vesselHMax = h - arrowAreaH - 54;
+        const cx = w * 0.5;
+        const baseY = h - arrowAreaH - 18;
+
+        // Визначення кольору середовища за законом Бугера–Ламберта–Бера.
+        let tintCss = "rgba(218, 236, 250, 0.34)";
+        if (RAW.system.id === "n2o4_no2") {
+          const cNo2 = snap.concs.NO2 || 0;
+          const absorb = 1 - Math.exp(-cNo2 * 24.0 * snap.vol);
+          tintCss = "rgba(154, 62, 14, " + clamp(absorb * 0.85, 0.06, 0.82).toFixed(3) + ")";
+        } else if (RAW.system.id === "fe_scn") {
+          const cComp = snap.concs["FeSCN2+"] || 0;
+          const absorb = 1 - Math.exp(-cComp * 520.0);
+          tintCss = "rgba(178, 18, 26, " + clamp(0.14 + absorb * 0.78, 0.14, 0.88).toFixed(3) + ")";
+        } else {
+          tintCss = "rgba(205, 232, 248, 0.40)";
+        }
+
+        if (RAW.system.phase === "gas") {
+          // Скляний циліндр із рухомим поршнем.
+          const cylW = clamp(w * 0.46, 150, 220);
+          const cylX = cx - cylW / 2;
+          const cylTopY = 34;
+          const cylH = Math.max(150, baseY - cylTopY);
+          const volFrac = clamp(snap.vol / 2.2, 0.28, 0.94);
+          const pistonBottomY = baseY - volFrac * (cylH - 22);
+
+          // Вміст газу (бурий колір NO₂ або світлий газ).
+          ctx.fillStyle = tintCss;
+          ctx.fillRect(cylX + 3, pistonBottomY, cylW - 6, baseY - pistonBottomY - 2);
+
+          // Частинки.
+          for (let i = 0; i < N_MOL; i += 1) {
+            const m = mols[i];
+            const px = cylX + 8 + m.x * (cylW - 16);
+            const py = pistonBottomY + 6 + m.y * Math.max(16, baseY - pistonBottomY - 12);
+            ctx.fillStyle = RAW.system.species[m.speciesIdx].color;
+            ctx.beginPath(); ctx.arc(px, py, m.r, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = "rgba(255,255,255,0.55)";
+            ctx.beginPath(); ctx.arc(px - 1.4, py - 1.4, 1.4, 0, Math.PI * 2); ctx.fill();
+          }
+
+          // Поршень і шток.
+          const pg = ctx.createLinearGradient(cylX, 0, cylX + cylW, 0);
+          pg.addColorStop(0, "#475569"); pg.addColorStop(0.5, "#cbd5e1"); pg.addColorStop(1, "#475569");
+          ctx.fillStyle = pg;
+          ctx.strokeStyle = "#1e293b";
+          ctx.lineWidth = 1.5;
+          ctx.fillRect(cylX + 2, pistonBottomY - 16, cylW - 4, 16);
+          ctx.strokeRect(cylX + 2, pistonBottomY - 16, cylW - 4, 16);
+          ctx.fillStyle = "#64748b";
+          ctx.fillRect(cx - 6, cylTopY - 14, 12, pistonBottomY - 16 - (cylTopY - 14));
+
+          // Скляні стінки циліндра.
+          ctx.strokeStyle = "#486581";
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.moveTo(cylX, cylTopY);
+          ctx.lineTo(cylX, baseY);
+          ctx.lineTo(cylX + cylW, baseY);
+          ctx.lineTo(cylX + cylW, cylTopY);
+          ctx.stroke();
+
+          // Підпис V праворуч.
+          ctx.fillStyle = "#123b6d";
+          ctx.font = '700 11px "Consolas", monospace';
+          ctx.textAlign = "left";
+          ctx.fillText("V = " + fmtUA(snap.vol, 2) + " л", cylX + cylW + 10, (pistonBottomY + baseY) / 2);
+        } else {
+          // Конічна колба для водної системи Fe³⁺ / SCN⁻.
+          const flaskH = Math.min(250, Math.max(165, vesselHMax));
+          const topY = baseY - flaskH;
+          const botHW = clamp(w * 0.22, 74, 108);
+          const neckHW = botHW * 0.28;
+          const neckBotY = topY + flaskH * 0.26;
+          const liqTopY = baseY - clamp(snap.vol / 2.2, 0.36, 0.72) * (flaskH - 42);
+
+          function traceFlask() {
+            ctx.beginPath();
+            ctx.moveTo(cx - neckHW, topY);
+            ctx.lineTo(cx - neckHW, neckBotY);
+            ctx.lineTo(cx - botHW, baseY - 10);
+            ctx.quadraticCurveTo(cx - botHW, baseY, cx - botHW + 14, baseY);
+            ctx.lineTo(cx + botHW - 14, baseY);
+            ctx.quadraticCurveTo(cx + botHW, baseY, cx + botHW, baseY - 10);
+            ctx.lineTo(cx + neckHW, neckBotY);
+            ctx.lineTo(cx + neckHW, topY);
+            ctx.closePath();
+          }
+
+          ctx.save();
+          traceFlask();
+          ctx.clip();
+          ctx.fillStyle = tintCss;
+          ctx.fillRect(cx - botHW - 4, liqTopY, botHW * 2 + 8, baseY - liqTopY + 4);
+          ctx.restore();
+
+          ctx.save();
+          traceFlask();
+          ctx.strokeStyle = "#486581";
+          ctx.lineWidth = 2.4;
+          ctx.stroke();
+          ctx.restore();
+
+          // Піпетка при додаванні реагенту/продукту або розбавленні.
+          if (snap.t >= T_DIST && snap.t <= T_DIST + 2.2 && (RAW.disturbance === "add_reactant" || RAW.disturbance === "add_product" || RAW.disturbance === "expand")) {
+            ctx.strokeStyle = "#334155";
+            ctx.fillStyle = "#e2e8f0";
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(cx - 5, topY - 26); ctx.lineTo(cx + 5, topY - 26);
+            ctx.lineTo(cx + 2, topY + 6); ctx.lineTo(cx - 2, topY + 6);
+            ctx.closePath(); ctx.fill(); ctx.stroke();
+            const dy = (snap.t - T_DIST) * 65 % 60;
+            ctx.fillStyle = RAW.disturbance === "add_reactant" ? "#eab308" : (RAW.disturbance === "add_product" ? "#b91c1c" : "#60a5fa");
+            ctx.beginPath(); ctx.arc(cx, topY + 14 + dy, 4, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+
+        // Динамічні стрілки швидкостей ⇄ під посудиною.
+        const arrowCenterY = h - arrowAreaH * 0.52;
+        const maxLen = Math.min(155, w * 0.34);
+        const lenF = clamp(snap.vf / 3.0, 0.22, 1.0) * maxLen;
+        const lenR = clamp(snap.vr / 3.0, 0.22, 1.0) * maxLen;
+        const thickF = clamp(2.5 + snap.vf * 2.1, 2.5, 9.0);
+        const thickR = clamp(2.5 + snap.vr * 2.1, 2.5, 9.0);
+
+        drawSpeedArrow(ctx, cx - lenF / 2, arrowCenterY - 12, cx + lenF / 2, arrowCenterY - 12, thickF, "#137a43", "v пряма (" + fmtUA(snap.vf, 2) + ")");
+        drawSpeedArrow(ctx, cx + lenR / 2, arrowCenterY + 16, cx - lenR / 2, arrowCenterY + 16, thickR, "#1456a0", "v зворотна (" + fmtUA(snap.vr, 2) + ")");
+
+        // Компактна легенда речовин угорі.
+        const sp = RAW.system.species;
+        const legW = sp.length * 88 + 14;
+        ctx.fillStyle = "rgba(255,255,255,0.9)";
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.roundRect(10, 8, Math.min(w - 20, legW), 24, 7); ctx.fill(); ctx.stroke();
+        ctx.font = '700 10.5px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        let lx = 20;
+        for (let i = 0; i < sp.length; i += 1) {
+          ctx.fillStyle = sp[i].color;
+          ctx.beginPath(); ctx.arc(lx, 20, 4.5, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#1e293b";
+          ctx.fillText(sp[i].formula, lx + 8, 20);
+          lx += 86;
+        }
+      }
+
+      function drawSpeedArrow(ctx, x1, y1, x2, y2, thickness, color, label) {
+        const dir = x2 >= x1 ? 1 : -1;
+        const head = Math.max(9, thickness * 1.45);
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+        ctx.lineWidth = thickness;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2 - dir * (head * 0.65), y2);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(x2, y2);
+        ctx.lineTo(x2 - dir * head, y2 - head * 0.52);
+        ctx.lineTo(x2 - dir * head, y2 + head * 0.52);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.font = '700 10.5px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = "center";
+        ctx.textBaseline = dir > 0 ? "bottom" : "top";
+        ctx.fillText(label, (x1 + x2) / 2, y1 + (dir > 0 ? -thickness * 0.6 - 2 : thickness * 0.6 + 2));
+        ctx.restore();
+      }
+
+      function drawChart(snap) {
+        if (!SHOW_CHART) return;
+        const ctx = cCtx;
+        const w = cSize.w;
+        const h = cSize.h;
+        ctx.clearRect(0, 0, w, h);
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(0, 0, w, h);
+
+        const padL = 56;
+        const padR = 20;
+        const padT = 26;
+        const qBarH = 68;
+        const padB = 34 + qBarH;
+        const pw = Math.max(100, w - padL - padR);
+        const ph = Math.max(100, h - padT - padB);
+
+        const sp = RAW.system.species;
+        let maxC = 1e-4;
+        for (let i = 0; i < sp.length; i += 1) {
+          const arr = RAW.concentrations[sp[i].key];
+          for (let j = 0; j < arr.length; j += 1) if (arr[j] > maxC) maxC = arr[j];
+        }
+        maxC *= 1.12;
+
+        function xOf(t) { return padL + (t / T_END) * pw; }
+        function yOf(c) { return padT + (1 - c / maxC) * ph; }
+
+        ctx.fillStyle = "#fbfdff";
+        ctx.fillRect(padL, padT, pw, ph);
+        ctx.font = '600 10px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
+        for (let i = 0; i <= 4; i += 1) {
+          const v = (maxC * i) / 4;
+          const yy = yOf(v);
+          ctx.strokeStyle = "#e6edf5";
+          ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(padL, yy); ctx.lineTo(padL + pw, yy); ctx.stroke();
+          ctx.fillStyle = "#354f6b";
+          ctx.fillText(fmtUA(v, maxC < 0.02 ? 4 : (maxC < 0.2 ? 3 : 2)), padL - 6, yy);
+        }
+        ctx.strokeStyle = "#94a3b8";
+        ctx.lineWidth = 1.3;
+        ctx.strokeRect(padL, padT, pw, ph);
+
+        // Вертикальна пунктирна лінія моменту збурення.
+        if (RAW.disturbance !== "none") {
+          const dx = xOf(T_DIST);
+          ctx.save();
+          ctx.strokeStyle = "#dc2626";
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([5, 4]);
+          ctx.beginPath(); ctx.moveTo(dx, padT); ctx.lineTo(dx, padT + ph); ctx.stroke();
+          ctx.restore();
+          ctx.fillStyle = "#991b1b";
+          ctx.font = '700 10px "Segoe UI", Arial, sans-serif';
+          ctx.textAlign = "left";
+          ctx.textBaseline = "top";
+          ctx.fillText("Збурення", dx + 4, padT + 4);
+        }
+
+        // Криві концентрацій до поточного моменту (у task_review — до кінця, якщо на паузі).
+        const maxDrawT = IS_BLIND ? T_DIST : snap.t;
+        const times = RAW.times;
+        for (let s = 0; s < sp.length; s += 1) {
+          const arr = RAW.concentrations[sp[s].key];
+          ctx.strokeStyle = sp[s].color;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          let started = false;
+          for (let i = 0; i < times.length; i += 1) {
+            if (times[i] > maxDrawT && !IS_REVIEW) break;
+            if (IS_REVIEW && times[i] > snap.t) break;
+            const xx = xOf(times[i]);
+            const yy = yOf(arr[i]);
+            if (!started) { ctx.moveTo(xx, yy); started = true; } else { ctx.lineTo(xx, yy); }
+          }
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = "#123b6d";
+        ctx.font = '700 11.5px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.fillText("Концентрації учасників реакції, моль/л", padL, 7);
+
+        ctx.fillStyle = "#334e68";
+        ctx.font = '600 10.5px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        ctx.fillText("Час t, с", padL + pw / 2, padT + ph + 8);
+
+        // Логарифмічна шкала порівняння Q і K.
+        const barY = h - qBarH + 18;
+        const barH = 14;
+        const logRatio = (snap.q > 0 && snap.k > 0 && Number.isFinite(snap.q))
+          ? clamp(Math.log10(snap.q / snap.k), -2, 2)
+          : 0;
+        const grad = ctx.createLinearGradient(padL, 0, padL + pw, 0);
+        grad.addColorStop(0, "#10b981");
+        grad.addColorStop(0.5, "#e2e8f0");
+        grad.addColorStop(1, "#f59e0b");
+        ctx.fillStyle = grad;
+        ctx.strokeStyle = "#64748b";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.roundRect(padL, barY, pw, barH, 7); ctx.fill(); ctx.stroke();
+
+        const centerX = padL + pw / 2;
+        ctx.strokeStyle = "#0f172a";
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(centerX, barY - 4); ctx.lineTo(centerX, barY + barH + 4); ctx.stroke();
+
+        const qX = centerX + (logRatio / 2) * (pw / 2 - 6);
+        ctx.fillStyle = "#dc2626";
+        ctx.strokeStyle = "#fff";
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(qX, barY + barH / 2, 7.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+        ctx.fillStyle = "#1e293b";
+        ctx.font = '700 10.5px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = "left";
+        ctx.fillText("Q < K (→ до продуктів)", padL, barY - 12);
+        ctx.textAlign = "center";
+        ctx.fillText("Q = K (рівновага)", centerX, barY - 12);
+        ctx.textAlign = "right";
+        ctx.fillText("Q > K (← до реагентів)", padL + pw, barY - 12);
+
+        ctx.font = '700 11px "Consolas", monospace';
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#102a43";
+        ctx.fillText("Q = " + fmtSciUA(snap.q) + "  |  K(T) = " + fmtSciUA(snap.k), centerX, barY + barH + 14);
+      }
+
+      let lastTs = 0;
+      function frame(ts) {
+        if (lastTs === 0) lastTs = ts;
+        const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
+        lastTs = ts;
+        anim.clock += dt;
+
+        if (anim.playing) {
+          anim.simTime += dt * anim.speed;
+          if (anim.simTime >= T_END) {
+            anim.simTime = T_END;
+            anim.playing = false;
+            btnPause.textContent = "▶ Продовжити";
+          }
+        }
+
+        const snap = sampleAt(anim.simTime);
+        const speedMult = clamp(Math.sqrt((snap.temp + 273.15) / 298.15), 0.7, 2.0);
+        for (let i = 0; i < N_MOL; i += 1) {
+          const m = mols[i];
+          m.x += m.vx * dt * 0.22 * speedMult;
+          m.y += m.vy * dt * 0.22 * speedMult;
+          if (m.x < 0.04) { m.x = 0.04; m.vx = Math.abs(m.vx); }
+          if (m.x > 0.96) { m.x = 0.96; m.vx = -Math.abs(m.vx); }
+          if (m.y < 0.05) { m.y = 0.05; m.vy = Math.abs(m.vy); }
+          if (m.y > 0.95) { m.y = 0.95; m.vy = -Math.abs(m.vy); }
+        }
+        reassignSpecies(snap.concs);
+
+        timePill.textContent = "t = " + fmtUA(snap.t, 1) + " с";
+        tempPill.textContent = "t = " + fmtUA(snap.temp, 1) + " °C · V = " + fmtUA(snap.vol, 2) + " л";
+        drawVessel(snap);
+        drawChart(snap);
+        window.requestAnimationFrame(frame);
+      }
+
+      window.requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>

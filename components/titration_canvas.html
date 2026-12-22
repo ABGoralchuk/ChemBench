@@ -1,0 +1,2984 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ChemBench — Інтерактивна симуляція титрування</title>
+  <script id="titration-data-slot">
+    window.TITRATION_DATA = window.TITRATION_DATA || null;
+  </script>
+  <style>
+    :root {
+      --bg: #eef3f9;
+      --surface: #ffffff;
+      --surface-soft: #f5f8fc;
+      --border: #cfdbe8;
+      --text: #142235;
+      --muted: #4b617b;
+      --primary: #1456a0;
+      --primary-hover: #0f4482;
+      --primary-soft: #e6f0fc;
+      --accent: #b81d66;
+      --ok: #137a43;
+      --warn: #b45309;
+      --danger: #b91c1c;
+      --shadow: 0 4px 18px rgba(20, 34, 53, 0.08);
+      --font-sans: "Segoe UI", Arial, sans-serif;
+      --font-mono: "Consolas", "Courier New", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      overflow-x: hidden;
+    }
+
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 10px 12px 12px;
+      width: 100%;
+      min-height: 620px;
+      height: 100vh;
+      max-height: 760px;
+      max-width: 1920px;
+      margin: 0 auto;
+    }
+
+    .workspace-grid {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: minmax(380px, 0.96fr) minmax(420px, 1.04fr);
+      gap: 12px;
+    }
+
+    .panel-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 14px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-soft);
+      flex: 0 0 auto;
+      flex-wrap: wrap;
+    }
+
+    .panel-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: #123b6d;
+      letter-spacing: 0.01em;
+      white-space: nowrap;
+    }
+
+    .pair-chip {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+      background: #e9f1fa;
+      border: 1px solid #d1e0f0;
+      padding: 2px 10px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .canvas-wrap {
+      position: relative;
+      flex: 1 1 auto;
+      min-height: 360px;
+      width: 100%;
+    }
+
+    .canvas-wrap canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    #chartCanvas {
+      cursor: crosshair;
+      touch-action: none;
+    }
+
+    .teacher-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      width: 100%;
+    }
+
+    .toggles-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .toggle-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      cursor: pointer;
+      user-select: none;
+      padding: 3px 8px;
+      border-radius: 8px;
+      background: #ffffff;
+      border: 1px solid var(--border);
+      transition: border-color 0.15s, background 0.15s;
+    }
+
+    .toggle-label:hover {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+    }
+
+    .toggle-label input[type="checkbox"] {
+      width: 15px;
+      height: 15px;
+      accent-color: var(--primary);
+      cursor: pointer;
+      margin: 0;
+    }
+
+    .readouts-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .digital-meter {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      background: #102033;
+      color: #6ef0a7;
+      border: 1px solid #2b4461;
+      border-radius: 8px;
+      padding: 4px 10px;
+      font-family: var(--font-mono);
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      min-width: 126px;
+      justify-content: center;
+    }
+
+    .digital-meter.hidden-mode {
+      color: #cbd5e1;
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .digital-meter .swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.7);
+      flex: 0 0 auto;
+    }
+
+    .digital-vol {
+      background: #1e2f46;
+      color: #e2eeff;
+      border: 1px solid #354f70;
+      border-radius: 8px;
+      padding: 4px 10px;
+      font-family: var(--font-mono);
+      font-size: 14px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .controls-card {
+      flex: 0 0 auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: var(--shadow);
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .controls-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .btn-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .group-label {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-right: 2px;
+    }
+
+    button.ctrl-btn {
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 700;
+      padding: 7px 11px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: #f8fafd;
+      color: var(--text);
+      cursor: pointer;
+      transition: background 0.14s, border-color 0.14s, color 0.14s, transform 0.06s;
+      white-space: nowrap;
+      user-select: none;
+    }
+
+    button.ctrl-btn:hover {
+      background: #ebf3fc;
+      border-color: #7ea5cf;
+    }
+
+    button.ctrl-btn:active {
+      transform: translateY(1px);
+    }
+
+    button.ctrl-btn.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #ffffff;
+      box-shadow: 0 2px 8px rgba(20, 86, 160, 0.28);
+    }
+
+    button.ctrl-btn.dose-btn {
+      background: #eef7f1;
+      border-color: #8cc4a2;
+      color: #0e5a31;
+    }
+
+    button.ctrl-btn.dose-btn:hover {
+      background: #dcf1e4;
+      border-color: #3a9c63;
+    }
+
+    button.ctrl-btn.reset-btn {
+      background: #fff3f3;
+      border-color: #e4a9a9;
+      color: var(--danger);
+    }
+
+    button.ctrl-btn.reset-btn:hover {
+      background: #ffe2e2;
+      border-color: #cf6b6b;
+    }
+
+    .stir-control {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 4px 10px;
+    }
+
+    .stir-control label {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+    }
+
+    .stir-control input[type="range"] {
+      width: 112px;
+      accent-color: var(--primary);
+      cursor: pointer;
+    }
+
+    .stir-value {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--primary);
+      min-width: 38px;
+      text-align: right;
+    }
+
+    .scrubber-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding-top: 2px;
+      border-top: 1px solid #e6edf5;
+    }
+
+    .scrubber-row label {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .scrubber-row input[type="range"] {
+      flex: 1 1 auto;
+      min-width: 180px;
+      accent-color: var(--primary);
+      cursor: pointer;
+      height: 6px;
+    }
+
+    .scrubber-readout {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text);
+      min-width: 126px;
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .hint-badge {
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .is-hidden {
+      display: none !important;
+    }
+
+    .blind-header-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: #123b6d;
+      white-space: nowrap;
+    }
+
+    .blind-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: linear-gradient(160deg, #f4f8fc 0%, #e7f0fa 100%);
+      z-index: 4;
+    }
+
+    .blind-card {
+      max-width: 440px;
+      width: 100%;
+      background: #ffffff;
+      border: 1.5px solid #bfd2e6;
+      border-radius: 16px;
+      box-shadow: 0 10px 26px rgba(18, 59, 109, 0.10);
+      padding: 24px 26px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .blind-icon {
+      width: 52px;
+      height: 52px;
+      border-radius: 14px;
+      background: #e6f0fc;
+      border: 1px solid #c4daf4;
+      color: #1456a0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 26px;
+      font-weight: 700;
+    }
+
+    .blind-card h3 {
+      margin: 0;
+      font-size: 19px;
+      font-weight: 800;
+      color: #123b6d;
+    }
+
+    .blind-card p {
+      margin: 0;
+      font-size: 14.5px;
+      line-height: 1.5;
+      color: #334e68;
+      font-weight: 500;
+    }
+
+    .blind-vol-display {
+      margin-top: 4px;
+      background: #102033;
+      color: #e2eeff;
+      border: 1px solid #2b4461;
+      border-radius: 10px;
+      padding: 10px 20px;
+      font-family: var(--font-mono);
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      min-width: 184px;
+    }
+
+    .blind-ind-hint {
+      font-size: 13px;
+      font-weight: 600;
+      color: #4b617b;
+      background: #f2f7fc;
+      border: 1px solid #d5e2f0;
+      border-radius: 999px;
+      padding: 5px 14px;
+    }
+
+    @media (max-width: 860px) {
+      .app-shell {
+        height: auto;
+        max-height: none;
+      }
+      .workspace-grid {
+        grid-template-columns: 1fr;
+      }
+      .canvas-wrap {
+        min-height: 410px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <div class="workspace-grid">
+      <section class="panel-card" aria-label="Лабораторна установка">
+        <div class="panel-header">
+          <span class="panel-title">Лабораторна установка (бюретка 50,0 мл)</span>
+          <span class="pair-chip" id="pairChip">Титрування</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="labCanvas" aria-label="Анімована лабораторна установка титрування"></canvas>
+        </div>
+      </section>
+
+      <section class="panel-card" aria-label="Графік титрування">
+        <div class="panel-header">
+          <div class="teacher-bar">
+            <div class="toggles-group" id="teacherToggles">
+              <label class="toggle-label">
+                <input type="checkbox" id="togglePhMeter" checked />
+                <span>Показати pH-метр</span>
+              </label>
+              <label class="toggle-label" id="toggleEqPointLabel">
+                <input type="checkbox" id="toggleEqPoint" />
+                <span>Показати точку еквівалентності</span>
+              </label>
+            </div>
+            <span class="blind-header-title is-hidden" id="blindHeaderTitle">Режим задачі · сліпе титрування</span>
+            <div class="readouts-group">
+              <div class="digital-meter" id="phMeterBox">
+                <span class="swatch" id="phSwatch"></span>
+                <span id="phMeterText">pH = 2,88</span>
+              </div>
+              <div class="digital-vol" id="volMeterText">V = 0,00 мл</div>
+            </div>
+          </div>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="chartCanvas" aria-label="Синхронізований графік залежності pH від об'єму титранту"></canvas>
+          <div class="blind-overlay is-hidden" id="blindOverlay" role="status" aria-live="polite">
+            <div class="blind-card">
+              <div class="blind-icon" aria-hidden="true">?</div>
+              <h3>Режим задачі</h3>
+              <p id="blindDesc">Режим задачі: графік і pH-метр приховано до перевірки. Зупиніть титрування в момент зміни кольору індикатора та зчитайте об'єм з бюретки.</p>
+              <div class="blind-vol-display" id="blindVolDisplay">V = 0,00 мл</div>
+              <div class="blind-ind-hint" id="blindIndHint">Індикатор: —</div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <section class="controls-card" aria-label="Панель керування експериментом">
+      <div class="controls-row">
+        <div class="btn-group" role="group" aria-label="Режими подачі крана">
+          <span class="group-label">Кран:</span>
+          <button type="button" class="ctrl-btn active" data-mode="pause">Закрито (Пауза)</button>
+          <button type="button" class="ctrl-btn" data-mode="slow">Повільно (краплі)</button>
+          <button type="button" class="ctrl-btn" data-mode="medium">Середньо</button>
+          <button type="button" class="ctrl-btn" data-mode="fast">Швидко (струмінь)</button>
+        </div>
+
+        <div class="btn-group" role="group" aria-label="Точна подача">
+          <button type="button" class="ctrl-btn dose-btn" id="btnOneDrop">+1 крапля (0,05 мл)</button>
+          <button type="button" class="ctrl-btn dose-btn" id="btnOneMl">+1,0 мл</button>
+        </div>
+
+        <div class="stir-control">
+          <label for="stirSlider">Швидкість мішалки</label>
+          <input type="range" id="stirSlider" min="0" max="100" step="1" value="55" />
+          <span class="stir-value" id="stirValue">55%</span>
+        </div>
+
+        <button type="button" class="ctrl-btn reset-btn" id="btnReset">Скинути експеримент</button>
+      </div>
+
+      <div class="scrubber-row">
+        <label for="scrubber">Перемотування об'єму:</label>
+        <input type="range" id="scrubber" min="0" max="50" step="0.05" value="0" />
+        <span class="scrubber-readout" id="scrubberReadout">0,00 / 50,00 мл</span>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      /* ---------------------------------------------------------------
+         Допоміжні функції форматування та типографіки (українська локаль)
+      --------------------------------------------------------------- */
+      function fmtUA(value, digits) {
+        const d = typeof digits === "number" ? digits : 2;
+        return Number(value).toFixed(d).replace(".", ",");
+      }
+
+      function fmtConcUA(value) {
+        const num = Number(value);
+        const s3 = num.toFixed(3);
+        const digits = s3.endsWith("0") ? 2 : 3;
+        return num.toFixed(digits).replace(".", ",");
+      }
+
+      function clamp(val, min, max) {
+        return Math.max(min, Math.min(max, val));
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function parseRgba(input) {
+        if (Array.isArray(input) && input.length >= 4) {
+          return {
+            r: Math.round(Number(input[0])),
+            g: Math.round(Number(input[1])),
+            b: Math.round(Number(input[2])),
+            a: clamp(Number(input[3]), 0, 1),
+          };
+        }
+        if (typeof input === "string") {
+          const m = input.match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)/i);
+          if (m) {
+            return {
+              r: Math.round(Number(m[1])),
+              g: Math.round(Number(m[2])),
+              b: Math.round(Number(m[3])),
+              a: m[4] !== undefined ? clamp(Number(m[4]), 0, 1) : 1,
+            };
+          }
+        }
+        if (input && typeof input === "object" && "r" in input) {
+          return {
+            r: Math.round(Number(input.r)),
+            g: Math.round(Number(input.g)),
+            b: Math.round(Number(input.b)),
+            a: input.a !== undefined ? clamp(Number(input.a), 0, 1) : 1,
+          };
+        }
+        return { r: 220, g: 238, b: 248, a: 0.16 };
+      }
+
+      function rgbaCss(c, alphaOverride) {
+        const a = alphaOverride !== undefined ? clamp(alphaOverride, 0, 1) : clamp(c.a, 0, 1);
+        return "rgba(" + c.r + ", " + c.g + ", " + c.b + ", " + a.toFixed(3) + ")";
+      }
+
+      function mixRgba(c1, c2, t) {
+        const k = clamp(t, 0, 1);
+        return {
+          r: Math.round(lerp(c1.r, c2.r, k)),
+          g: Math.round(lerp(c1.g, c2.g, k)),
+          b: Math.round(lerp(c1.b, c2.b, k)),
+          a: lerp(c1.a, c2.a, k),
+        };
+      }
+
+      // Розбір Unicode-індексів і підрядкових позначень для надійного рендеру на Windows Canvas.
+      const SUB_DIGIT_MAP = {
+        "₀": "0", "₁": "1", "₂": "2", "₃": "3", "₄": "4",
+        "₅": "5", "₆": "6", "₇": "7", "₈": "8", "₉": "9",
+        "ₐ": "a", "ₑ": "e", "ᵢ": "i", "ₒ": "o", "ₓ": "x",
+      };
+      const SUP_MAP = {
+        "⁺": "+", "⁻": "−", "⁰": "0", "¹": "1", "²": "2", "³": "3",
+        "⁴": "4", "⁵": "5", "⁶": "6", "⁷": "7", "⁸": "8", "⁹": "9",
+      };
+
+      function tokenizeChemText(text) {
+        const tokens = [];
+        const src = String(text || "");
+        for (let i = 0; i < src.length; i += 1) {
+          const ch = src[i];
+          if (ch === "_" && i + 1 < src.length) {
+            tokens.push({ ch: src[i + 1], kind: "sub" });
+            i += 1;
+          } else if (SUB_DIGIT_MAP[ch]) {
+            tokens.push({ ch: SUB_DIGIT_MAP[ch], kind: "sub" });
+          } else if (SUP_MAP[ch]) {
+            tokens.push({ ch: SUP_MAP[ch], kind: "sup" });
+          } else {
+            tokens.push({ ch: ch, kind: "norm" });
+          }
+        }
+        return tokens;
+      }
+
+      function measureChemFormula(ctx, text, fontSize, fontWeight, fontFamily) {
+        const family = fontFamily || '"Segoe UI", Arial, sans-serif';
+        const weight = fontWeight || "700";
+        const tokens = tokenizeChemText(text);
+        let width = 0;
+        const smallSize = fontSize * 0.72;
+        for (let i = 0; i < tokens.length; i += 1) {
+          const tok = tokens[i];
+          ctx.font = weight + " " + (tok.kind === "norm" ? fontSize : smallSize) + "px " + family;
+          width += ctx.measureText(tok.ch).width;
+        }
+        return width;
+      }
+
+      function drawChemFormula(ctx, text, x, y, fontSize, fontWeight, color, align, fontFamily) {
+        const family = fontFamily || '"Segoe UI", Arial, sans-serif';
+        const weight = fontWeight || "700";
+        const tokens = tokenizeChemText(text);
+        const totalW = measureChemFormula(ctx, text, fontSize, weight, family);
+        let cursorX = x;
+        if (align === "center") cursorX = x - totalW / 2;
+        else if (align === "right") cursorX = x - totalW;
+
+        const smallSize = fontSize * 0.72;
+        ctx.save();
+        ctx.fillStyle = color;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "alphabetic";
+        for (let i = 0; i < tokens.length; i += 1) {
+          const tok = tokens[i];
+          if (tok.kind === "sub") {
+            ctx.font = weight + " " + smallSize + "px " + family;
+            ctx.fillText(tok.ch, cursorX, y + fontSize * 0.24);
+          } else if (tok.kind === "sup") {
+            ctx.font = weight + " " + smallSize + "px " + family;
+            ctx.fillText(tok.ch, cursorX, y - fontSize * 0.34);
+          } else {
+            ctx.font = weight + " " + fontSize + "px " + family;
+            ctx.fillText(tok.ch, cursorX, y);
+          }
+          cursorX += ctx.measureText(tok.ch).width;
+        }
+        ctx.restore();
+      }
+
+      /* ---------------------------------------------------------------
+         Автономний демо-набір (використовується лише якщо window.TITRATION_DATA == null)
+         25,0 мл 0,10 М CH₃COOH + 0,10 М NaOH, Фенолфталеїн
+      --------------------------------------------------------------- */
+      function buildDemoData() {
+        const kw = 1e-14;
+        const ka = Math.pow(10, -4.76);
+        const va = 25.0;
+        const ca0 = 0.10;
+        const cb0 = 0.10;
+        const maxV = 50.0;
+        const step = 0.05;
+        const n = Math.round(maxV / step);
+        const volumes = [];
+        const ph = [];
+        const rgba = [];
+
+        function solveWeakAcidStrongBase(ca, cb) {
+          function f(p) {
+            const h = Math.pow(10, -p);
+            const oh = kw / h;
+            const za = ca * (ka / (h + ka));
+            return h + cb - oh - za;
+          }
+          let lo = -1.0;
+          let hi = 15.0;
+          let flo = f(lo);
+          for (let it = 0; it < 72; it += 1) {
+            const mid = 0.5 * (lo + hi);
+            const fmid = f(mid);
+            if (Math.abs(fmid) < 1e-13) return mid;
+            if ((flo > 0 && fmid > 0) || (flo < 0 && fmid < 0)) {
+              lo = mid;
+              flo = fmid;
+            } else {
+              hi = mid;
+            }
+          }
+          return 0.5 * (lo + hi);
+        }
+
+        function phenolphthaleinRgba(p) {
+          const ex = clamp(9.3 - p, -50, 50);
+          const fBase = 1 / (1 + Math.pow(10, ex));
+          const aBase = 0.82;
+          const aAcid = 0.14;
+          const aDye = aBase * (1 - Math.exp(-2.8 * fBase));
+          const aOut = aDye + aAcid * (1 - aDye);
+          const r = (216 * aDye + 220 * aAcid * (1 - aDye)) / aOut;
+          const g = (18 * aDye + 238 * aAcid * (1 - aDye)) / aOut;
+          const b = (114 * aDye + 248 * aAcid * (1 - aDye)) / aOut;
+          return [Math.round(r), Math.round(g), Math.round(b), Number(aOut.toFixed(4))];
+        }
+
+        for (let i = 0; i <= n; i += 1) {
+          const v = Number((i * step).toFixed(2));
+          const vt = va + v;
+          const p = solveWeakAcidStrongBase(ca0 * (va / vt), cb0 * (v / vt));
+          volumes.push(v);
+          ph.push(Number(p.toFixed(4)));
+          rgba.push(phenolphthaleinRgba(p));
+        }
+
+        const phEq = solveWeakAcidStrongBase(ca0 * (va / 50.0), cb0 * (25.0 / 50.0));
+        return {
+          volumes: volumes,
+          ph: ph,
+          rgba: rgba,
+          max_volume_ml: maxV,
+          step_ml: step,
+          analyte: {
+            id: "CH3COOH",
+            name_uk: "Етанова (оцтова) кислота",
+            formula: "CH₃COOH",
+            category: "acid",
+            concentration: ca0,
+            volume_ml: va,
+          },
+          titrant: {
+            id: "NaOH",
+            name_uk: "Натрій гідроксид",
+            formula: "NaOH",
+            category: "base",
+            concentration: cb0,
+          },
+          indicator: {
+            id: "phenolphthalein",
+            name_uk: "Фенолфталеїн",
+            pk_in: 9.3,
+            ph_min: 8.2,
+            ph_max: 10.0,
+            color_transition_uk: "безбарвний → рожево-малиновий",
+            acid_rgba: [220, 238, 248, 0.14],
+            base_rgba: [216, 18, 114, 0.82],
+            colorless_acid_form: true,
+          },
+          equivalence_points: [
+            {
+              volume_ml: 25.0,
+              ph: Number(phEq.toFixed(3)),
+              label_uk: "Точка еквівалентності",
+              in_range: true,
+            },
+          ],
+        };
+      }
+
+      /* ---------------------------------------------------------------
+         Нормалізація вхідних даних window.TITRATION_DATA
+      --------------------------------------------------------------- */
+      function normalizeData(raw) {
+        const src = raw && Array.isArray(raw.volumes) && raw.volumes.length > 1
+          ? raw
+          : buildDemoData();
+
+        const volumes = src.volumes.map(Number);
+        const ph = src.ph.map(Number);
+        const rgba = (src.rgba || []).map(parseRgba);
+        const maxVolume = Number(src.max_volume_ml || volumes[volumes.length - 1] || 50.0);
+        const stepMl = Number(src.step_ml || (volumes.length > 1 ? volumes[1] - volumes[0] : 0.05));
+
+        const analyte = Object.assign(
+          {
+            id: "analyte",
+            name_uk: "Аналіт",
+            formula: "CH₃COOH",
+            category: "acid",
+            concentration: 0.10,
+            volume_ml: 25.0,
+          },
+          src.analyte || {}
+        );
+        const titrant = Object.assign(
+          {
+            id: "titrant",
+            name_uk: "Титрант",
+            formula: "NaOH",
+            category: "base",
+            concentration: 0.10,
+          },
+          src.titrant || {}
+        );
+        const indRaw = src.indicator || {};
+        const indicator = {
+          id: indRaw.id || "phenolphthalein",
+          name_uk: indRaw.name_uk || "Фенолфталеїн",
+          pk_in: indRaw.pk_in !== undefined ? Number(indRaw.pk_in) : 9.3,
+          ph_min: indRaw.ph_min !== undefined ? Number(indRaw.ph_min) : 8.2,
+          ph_max: indRaw.ph_max !== undefined ? Number(indRaw.ph_max) : 10.0,
+          color_transition_uk: indRaw.color_transition_uk || "безбарвний → рожево-малиновий",
+          acid_rgba: parseRgba(indRaw.acid_rgba || [220, 238, 248, 0.14]),
+          base_rgba: parseRgba(indRaw.base_rgba || [216, 18, 114, 0.82]),
+          colorless_acid_form: Boolean(
+            indRaw.colorless_acid_form !== undefined
+              ? indRaw.colorless_acid_form
+              : indRaw.id === "phenolphthalein"
+          ),
+        };
+
+        let eqPoints = [];
+        if (Array.isArray(src.equivalence_points) && src.equivalence_points.length > 0) {
+          eqPoints = src.equivalence_points.map(function (pt) {
+            const v = Number(pt.volume_ml);
+            return {
+              volume_ml: v,
+              ph: Number(pt.ph),
+              label_uk: pt.label_uk || "Точка еквівалентності",
+              in_range: pt.in_range !== undefined ? Boolean(pt.in_range) : (v >= 0 && v <= maxVolume),
+            };
+          });
+        } else if (src.v_eq !== undefined && src.ph_eq !== undefined) {
+          const v = Number(src.v_eq);
+          eqPoints = [
+            {
+              volume_ml: v,
+              ph: Number(src.ph_eq),
+              label_uk: "Точка еквівалентності",
+              in_range: v >= 0 && v <= maxVolume,
+            },
+          ];
+        }
+
+        // Колір локальної хмари: протилежний бік переходу відносно середовища аналіту.
+        const plumeColor = titrant.category === "base"
+          ? { r: indicator.base_rgba.r, g: indicator.base_rgba.g, b: indicator.base_rgba.b, a: 0.90 }
+          : { r: indicator.acid_rgba.r, g: indicator.acid_rgba.g, b: indicator.acid_rgba.b, a: 0.90 };
+        const plumeVisible = titrant.category === "base"
+          ? true
+          : !indicator.colorless_acid_form;
+
+        const rawMode = String(src.mode || "demo");
+        const appMode = (rawMode === "task_blind" || rawMode === "task_review") ? rawMode : "demo";
+        const showChart = (src.show_chart !== undefined && src.show_chart !== null)
+          ? Boolean(src.show_chart)
+          : (appMode !== "task_blind");
+        const storageKey = (typeof src.storage_key === "string" && src.storage_key.length > 0)
+          ? src.storage_key
+          : null;
+        const studentVolumeMl = (
+          src.student_volume_ml !== undefined &&
+          src.student_volume_ml !== null &&
+          Number.isFinite(Number(src.student_volume_ml))
+        )
+          ? clamp(Number(src.student_volume_ml), 0, maxVolume)
+          : null;
+
+        return {
+          mode: appMode,
+          showChart: showChart,
+          storageKey: storageKey,
+          studentVolumeMl: studentVolumeMl,
+          volumes: volumes,
+          ph: ph,
+          rgba: rgba,
+          maxVolume: maxVolume,
+          stepMl: stepMl,
+          analyte: analyte,
+          titrant: titrant,
+          indicator: indicator,
+          eqPoints: eqPoints,
+          plumeColor: plumeColor,
+          plumeVisible: plumeVisible,
+        };
+      }
+
+      const DATA = normalizeData(window.TITRATION_DATA);
+      const IS_BLIND = DATA.mode === "task_blind";
+      const IS_REVIEW = DATA.mode === "task_review";
+      const SHOW_CHART = DATA.mode === "demo" ? true : DATA.showChart;
+
+      /* ---------------------------------------------------------------
+         Збереження стану об'єму бюретки у window.sessionStorage
+      --------------------------------------------------------------- */
+      let lastStorageSaveMs = 0;
+
+      function loadSavedVolume() {
+        if (!DATA.storageKey) return null;
+        try {
+          const raw = window.sessionStorage.getItem(DATA.storageKey);
+          if (raw === null) return null;
+          const parsed = Number(raw);
+          if (!Number.isFinite(parsed)) return null;
+          return clamp(parsed, 0, DATA.maxVolume);
+        } catch (_) {
+          return null;
+        }
+      }
+
+      function saveVolume(force) {
+        if (!DATA.storageKey) return;
+        const now = (typeof performance !== "undefined" && performance.now)
+          ? performance.now()
+          : Date.now();
+        if (!force && now - lastStorageSaveMs < 80) return;
+        lastStorageSaveMs = now;
+        try {
+          window.sessionStorage.setItem(DATA.storageKey, state.volume.toFixed(2));
+        } catch (_) {
+          // У sandbox-середовищі без sessionStorage тихо ігноруємо.
+        }
+      }
+
+      function clearSavedVolume() {
+        if (!DATA.storageKey) return;
+        try {
+          window.sessionStorage.removeItem(DATA.storageKey);
+        } catch (_) {
+          // Ігноруємо.
+        }
+      }
+
+      function sampleStateAtVolume(v) {
+        const vol = clamp(v, 0, DATA.maxVolume);
+        const vols = DATA.volumes;
+        const maxIdx = vols.length - 1;
+        const approxIdx = clamp(Math.floor(vol / DATA.stepMl), 0, maxIdx - 1);
+        let i0 = approxIdx;
+        while (i0 < maxIdx - 1 && vols[i0 + 1] < vol) i0 += 1;
+        while (i0 > 0 && vols[i0] > vol) i0 -= 1;
+        const i1 = Math.min(maxIdx, i0 + 1);
+        const span = vols[i1] - vols[i0];
+        const t = span > 1e-9 ? clamp((vol - vols[i0]) / span, 0, 1) : 0;
+        return {
+          volume: vol,
+          ph: lerp(DATA.ph[i0], DATA.ph[i1], t),
+          color: mixRgba(DATA.rgba[i0], DATA.rgba[i1], t),
+        };
+      }
+
+      function nearestEqPoint(v) {
+        if (!DATA.eqPoints.length) return null;
+        let best = DATA.eqPoints[0];
+        let bestDist = Math.abs(v - best.volume_ml);
+        for (let i = 1; i < DATA.eqPoints.length; i += 1) {
+          const d = Math.abs(v - DATA.eqPoints[i].volume_ml);
+          if (d < bestDist) {
+            best = DATA.eqPoints[i];
+            bestDist = d;
+          }
+        }
+        return best;
+      }
+
+      /* ---------------------------------------------------------------
+         Стан симуляції
+      --------------------------------------------------------------- */
+      const MODE_ANGLES_DEG = {
+        pause: 0,
+        slow: 38,
+        medium: 62,
+        fast: 90,
+      };
+
+      const state = {
+        volume: 0.0,
+        mode: "pause",
+        stirSpeed: 55,           // 0..100
+        showPhMeter: SHOW_CHART,
+        showEqPoint: IS_REVIEW && SHOW_CHART,
+        stopcockAngle: 0,        // градуси (плавно інтерполюється)
+        manualImpulseTimer: 0,   // с — візуальний поворот крана при ручній кнопці
+        dropAccum: 0,
+        pendingDrop: null,       // формується на кінчику бюретки
+        drops: [],               // падаючі краплі
+        streamPulse: 0,          // додатковий короткий струмінь для кнопки +1,0 мл
+        ripples: [],             // концентричні хвилі на поверхні
+        plumes: [],              // локальні кольорові хмари індикатора
+        stirAngle: 0,            // кут повороту магнітного якоря (рад)
+        hoverVolume: null,       // об'єм під курсором на графіку
+        scrubbingChart: false,
+        streamImpactTimer: 0,
+        time: 0,
+      };
+
+      // Відновлюємо об'єм бюретки після перезапуску Streamlit у режимі «Задача».
+      const restoredVol = loadSavedVolume();
+      if (restoredVol !== null) {
+        state.volume = restoredVol;
+      } else if (IS_REVIEW && DATA.studentVolumeMl !== null) {
+        state.volume = DATA.studentVolumeMl;
+      }
+
+      /* ---------------------------------------------------------------
+         DOM-елементи та HiDPI Canvas
+      --------------------------------------------------------------- */
+      const labCanvas = document.getElementById("labCanvas");
+      const labCtx = labCanvas.getContext("2d");
+      const chartCanvas = document.getElementById("chartCanvas");
+      const chartCtx = chartCanvas.getContext("2d");
+
+      const pairChip = document.getElementById("pairChip");
+      const teacherToggles = document.getElementById("teacherToggles");
+      const blindHeaderTitle = document.getElementById("blindHeaderTitle");
+      const blindOverlay = document.getElementById("blindOverlay");
+      const blindDesc = document.getElementById("blindDesc");
+      const blindVolDisplay = document.getElementById("blindVolDisplay");
+      const blindIndHint = document.getElementById("blindIndHint");
+      const phMeterBox = document.getElementById("phMeterBox");
+      const phMeterText = document.getElementById("phMeterText");
+      const phSwatch = document.getElementById("phSwatch");
+      const volMeterText = document.getElementById("volMeterText");
+      const togglePhMeter = document.getElementById("togglePhMeter");
+      const toggleEqPoint = document.getElementById("toggleEqPoint");
+      const toggleEqPointLabel = document.getElementById("toggleEqPointLabel");
+
+      const modeButtons = Array.from(document.querySelectorAll("button[data-mode]"));
+      const btnOneDrop = document.getElementById("btnOneDrop");
+      const btnOneMl = document.getElementById("btnOneMl");
+      const btnReset = document.getElementById("btnReset");
+      const stirSlider = document.getElementById("stirSlider");
+      const stirValue = document.getElementById("stirValue");
+      const scrubber = document.getElementById("scrubber");
+      const scrubberReadout = document.getElementById("scrubberReadout");
+
+      scrubber.max = String(DATA.maxVolume);
+      togglePhMeter.checked = state.showPhMeter;
+      toggleEqPoint.checked = state.showEqPoint;
+
+      if (IS_BLIND) {
+        pairChip.textContent =
+          DATA.analyte.formula + " (c = ? М) + " +
+          DATA.titrant.formula + " (" + fmtConcUA(DATA.titrant.concentration) + " М)";
+      } else {
+        pairChip.textContent =
+          DATA.analyte.formula + " (" + fmtConcUA(DATA.analyte.concentration) + " М) + " +
+          DATA.titrant.formula + " (" + fmtConcUA(DATA.titrant.concentration) + " М)";
+      }
+
+      if (!SHOW_CHART) {
+        teacherToggles.classList.add("is-hidden");
+        phMeterBox.classList.add("is-hidden");
+        chartCanvas.classList.add("is-hidden");
+        blindHeaderTitle.classList.remove("is-hidden");
+        blindOverlay.classList.remove("is-hidden");
+        blindIndHint.textContent =
+          "Індикатор: " + DATA.indicator.name_uk + " (" + DATA.indicator.color_transition_uk + ")";
+        if (IS_REVIEW) {
+          blindHeaderTitle.textContent = "Режим задачі · графік приховано";
+          blindDesc.textContent =
+            "Графік титрування та pH-метр приховано викладачем. Увімкніть перемикач над панеллю, щоб повернутися до розбору кривої.";
+        }
+      } else if (IS_BLIND) {
+        // У сліпому режимі при увімкненні графіка для розбору не розкриваємо точку еквівалентності.
+        toggleEqPointLabel.classList.add("is-hidden");
+        state.showEqPoint = false;
+        toggleEqPoint.checked = false;
+      }
+
+      window.addEventListener("beforeunload", function () {
+        saveVolume(true);
+      });
+      window.addEventListener("pagehide", function () {
+        saveVolume(true);
+      });
+
+      const labSize = { w: 560, h: 460, dpr: 1 };
+      const chartSize = { w: 620, h: 460, dpr: 1 };
+
+      function syncCanvasSize(canvas, ctx, target) {
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        const bw = Math.round(rect.width * dpr);
+        const bh = Math.round(rect.height * dpr);
+        if (canvas.width !== bw || canvas.height !== bh) {
+          canvas.width = bw;
+          canvas.height = bh;
+        }
+        target.w = rect.width;
+        target.h = rect.height;
+        target.dpr = dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      function refreshAllSizes() {
+        syncCanvasSize(labCanvas, labCtx, labSize);
+        syncCanvasSize(chartCanvas, chartCtx, chartSize);
+      }
+
+      if (typeof ResizeObserver !== "undefined") {
+        const ro = new ResizeObserver(refreshAllSizes);
+        ro.observe(labCanvas.parentElement);
+        ro.observe(chartCanvas.parentElement);
+      }
+      window.addEventListener("resize", refreshAllSizes);
+      refreshAllSizes();
+
+      /* ---------------------------------------------------------------
+         Геометрія лабораторної установки (пропорційна під будь-який розмір)
+      --------------------------------------------------------------- */
+      function computeLabGeometry(w, h) {
+        const standBaseH = Math.max(14, h * 0.032);
+        const tableY = h - 18;
+        const baseTopY = tableY - standBaseH;
+        const stirrerH = Math.max(36, h * 0.088);
+        const stirrerW = clamp(w * 0.38, Math.min(166, w * 0.38), 210);
+        const plateTopY = baseTopY - stirrerH;
+
+        const standX = clamp(w * 0.24, Math.min(114, w * 0.255), 230);
+        const standToCenter = clamp(w * 0.22, Math.min(112, w * 0.245), 144);
+        const centerX = standX + standToCenter;
+
+        const flaskH = Math.max(118, h * 0.275);
+        const flaskBottomY = plateTopY - 2;
+        const flaskTopY = flaskBottomY - flaskH;
+        const flaskBottomHalfW = Math.min(stirrerW * 0.39, flaskH * 0.49);
+        const flaskShoulderHalfW = flaskBottomHalfW * 0.94;
+        const flaskNeckHalfW = flaskBottomHalfW * 0.25;
+        const flaskShoulderY = flaskBottomY - flaskH * 0.20;
+        const flaskNeckBottomY = flaskTopY + flaskH * 0.24;
+
+        const buretteX = centerX;
+        const buretteHalfW = clamp(w * 0.022, 10, 14);
+        const buretteTopY = Math.max(20, h * 0.042);
+        const scaleTopY = buretteTopY + 18;
+        const scaleBottomY = flaskTopY - 58;
+        const scaleH = Math.max(120, scaleBottomY - scaleTopY);
+        const stopcockY = scaleBottomY + 22;
+        const tipY = stopcockY + 26;
+
+        const loupeRadius = clamp(Math.min(w * 0.108, h * 0.125), 40, 60);
+        const loupeBoxHalfW = Math.max(49, loupeRadius * 1.02);
+        const loupeMaxX = w - Math.max(loupeRadius + 14, loupeBoxHalfW + 10);
+        const loupeMinX = centerX + buretteHalfW + loupeRadius + 28;
+        const loupeX = clamp(
+          centerX + Math.max(loupeRadius + 64, w * 0.29),
+          loupeMinX,
+          Math.max(loupeMinX, loupeMaxX)
+        );
+        const loupeY = clamp(scaleTopY + scaleH * 0.42, loupeRadius + 28, stopcockY - loupeRadius - 6);
+
+        return {
+          w: w,
+          h: h,
+          tableY: tableY,
+          baseTopY: baseTopY,
+          standBaseH: standBaseH,
+          standX: standX,
+          centerX: centerX,
+          stirrerW: stirrerW,
+          stirrerH: stirrerH,
+          plateTopY: plateTopY,
+          flaskBottomY: flaskBottomY,
+          flaskTopY: flaskTopY,
+          flaskH: flaskH,
+          flaskBottomHalfW: flaskBottomHalfW,
+          flaskShoulderHalfW: flaskShoulderHalfW,
+          flaskNeckHalfW: flaskNeckHalfW,
+          flaskShoulderY: flaskShoulderY,
+          flaskNeckBottomY: flaskNeckBottomY,
+          buretteX: buretteX,
+          buretteHalfW: buretteHalfW,
+          buretteTopY: buretteTopY,
+          scaleTopY: scaleTopY,
+          scaleBottomY: scaleBottomY,
+          scaleH: scaleH,
+          stopcockY: stopcockY,
+          tipY: tipY,
+          loupeX: loupeX,
+          loupeY: loupeY,
+          loupeRadius: loupeRadius,
+        };
+      }
+
+      // Повертає напівширину внутрішньої порожнини колби на висоті y.
+      function flaskInnerHalfWidthAtY(g, y) {
+        if (y <= g.flaskNeckBottomY) return g.flaskNeckHalfW - 2;
+        if (y >= g.flaskShoulderY) {
+          const t = clamp((y - g.flaskShoulderY) / Math.max(1, g.flaskBottomY - g.flaskShoulderY), 0, 1);
+          return lerp(g.flaskShoulderHalfW, g.flaskBottomHalfW, Math.pow(t, 1.5)) - 2;
+        }
+        const t = (y - g.flaskNeckBottomY) / Math.max(1, g.flaskShoulderY - g.flaskNeckBottomY);
+        return lerp(g.flaskNeckHalfW, g.flaskShoulderHalfW, t) - 2;
+      }
+
+      // Номінальна місткість конічної колби для узгодженої шкали та рівня рідини.
+      function getFlaskCapacityMl() {
+        return DATA.analyte.volume_ml + DATA.maxVolume <= 115 ? 150 : 250;
+      }
+
+      // Єдине відображення об'єму (мл) у вертикальну координату Y на конічній колбі.
+      function flaskVolumeToY(g, volumeMl) {
+        const cap = getFlaskCapacityMl();
+        const bottomY = g.flaskBottomY - 3;
+        const topY = g.flaskNeckBottomY + 12;
+        const usableH = Math.max(40, bottomY - topY);
+        const ratio = clamp(volumeMl / cap, 0, 1.05);
+        // Базовий зсув дна + слабка нелінійність конуса (крок на 25 мл дещо зростає догори).
+        const hFrac = 0.09 + 0.91 * Math.pow(ratio, 1.04);
+        return bottomY - clamp(hFrac * usableH, 10, usableH + 4);
+      }
+
+      // Рівень рідини в колбі відповідно до сумарного об'єму (V_analyte + V_titrant).
+      function computeLiquidSurfaceY(g, addedVolume) {
+        return flaskVolumeToY(g, DATA.analyte.volume_ml + addedVolume);
+      }
+
+      /* ---------------------------------------------------------------
+         Керування, події, фізика крапель та локального забарвлення
+      --------------------------------------------------------------- */
+      function setMode(mode) {
+        if (!(mode in MODE_ANGLES_DEG)) return;
+        if (mode === "pause") {
+          state.pendingDrop = null;
+        }
+        if (state.volume >= DATA.maxVolume && mode !== "pause") {
+          state.mode = "pause";
+        } else {
+          state.mode = mode;
+        }
+        for (let i = 0; i < modeButtons.length; i += 1) {
+          const btn = modeButtons[i];
+          btn.classList.toggle("active", btn.getAttribute("data-mode") === state.mode);
+        }
+        if (state.mode === "pause") {
+          saveVolume(true);
+        }
+      }
+
+      function computePlumeLifetime() {
+        // Тривалість локальної хмари: від ~0,15 с на початку до ~1,2 с за 0,5 мл до Т.Е.
+        const eq = nearestEqPoint(state.volume);
+        let baseLife = 0.22;
+        if (eq) {
+          const dist = Math.abs(eq.volume_ml - state.volume);
+          if (state.volume <= eq.volume_ml + 0.15) {
+            const proximity = Math.exp(-Math.pow(dist / 2.2, 1.35));
+            baseLife = lerp(0.16, 1.25, proximity);
+          } else {
+            // Після проходження Т.Е. основний розчин вже змінив колір.
+            baseLife = 0.18 * Math.exp(-Math.max(0, state.volume - eq.volume_ml) / 1.4);
+          }
+        }
+        // Чим слабше перемішування, тим довше розсмоктується локальна хмара.
+        const stirFactor = lerp(2.15, 0.78, state.stirSpeed / 100);
+        return clamp(baseLife * stirFactor, 0.14, 2.8);
+      }
+
+      function spawnPlume(intensity) {
+        if (!DATA.plumeVisible) return;
+        const eq = nearestEqPoint(state.volume);
+        // Якщо вже далеко після Т.Е. і колір насичений, локальна хмара майже непомітна.
+        if (eq && state.volume > eq.volume_ml + 2.5) return;
+
+        const life = computePlumeLifetime();
+        const radiusBase = 8 + intensity * 6;
+        state.plumes.push({
+          age: 0,
+          life: life,
+          angle: Math.random() * Math.PI * 2,
+          radius: radiusBase,
+          depthFrac: 0.08 + Math.random() * 0.12,
+          driftX: (Math.random() - 0.5) * 4,
+          swirlSeeds: [
+            Math.random() * Math.PI * 2,
+            Math.random() * Math.PI * 2,
+            Math.random() * Math.PI * 2,
+          ],
+          intensity: clamp(intensity, 0.35, 1.15),
+        });
+        if (state.plumes.length > 26) {
+          state.plumes.splice(0, state.plumes.length - 26);
+        }
+      }
+
+      function spawnRipple(strength) {
+        state.ripples.push({
+          age: 0,
+          life: 0.58 + strength * 0.18,
+          maxR: 16 + strength * 16,
+          strength: clamp(strength, 0.3, 1.0),
+        });
+        if (state.ripples.length > 10) {
+          state.ripples.splice(0, state.ripples.length - 10);
+        }
+      }
+
+      function addVolumeDelta(delta) {
+        const prev = state.volume;
+        state.volume = clamp(state.volume + delta, 0, DATA.maxVolume);
+        if (state.volume >= DATA.maxVolume && state.mode !== "pause") {
+          setMode("pause");
+        }
+        const added = state.volume - prev;
+        if (added !== 0) {
+          saveVolume(false);
+        }
+        return added;
+      }
+
+      function triggerSingleDrop() {
+        if (state.volume >= DATA.maxVolume) return;
+        state.manualImpulseTimer = 0.24;
+        state.drops.push({
+          y: null,
+          vy: 75,
+          vol: DATA.stepMl,
+          r: 4.1,
+        });
+      }
+
+      function triggerOneMl() {
+        if (state.volume >= DATA.maxVolume) return;
+        state.manualImpulseTimer = 0.42;
+        state.streamPulse = 0.36;
+        const added = addVolumeDelta(1.0);
+        if (added > 0) {
+          spawnRipple(0.95);
+          spawnPlume(1.1);
+          saveVolume(true);
+          syncScrubberUI();
+        }
+      }
+
+      function resetExperiment() {
+        setMode("pause");
+        state.volume = 0.0;
+        state.stopcockAngle = 0;
+        state.manualImpulseTimer = 0;
+        state.dropAccum = 0;
+        state.pendingDrop = null;
+        state.drops = [];
+        state.streamPulse = 0;
+        state.ripples = [];
+        state.plumes = [];
+        clearSavedVolume();
+        saveVolume(true);
+        syncScrubberUI();
+        updateReadoutUI();
+      }
+
+      function syncScrubberUI() {
+        const rounded = Math.round(state.volume / DATA.stepMl) * DATA.stepMl;
+        scrubber.value = String(clamp(rounded, 0, DATA.maxVolume));
+        scrubberReadout.textContent =
+          fmtUA(state.volume, 2) + " / " + fmtUA(DATA.maxVolume, 2) + " мл";
+        volMeterText.textContent = "V = " + fmtUA(state.volume, 2) + " мл";
+        if (!SHOW_CHART && blindVolDisplay) {
+          blindVolDisplay.textContent = "V = " + fmtUA(state.volume, 2) + " мл";
+        }
+      }
+
+      function updateReadoutUI() {
+        const s = sampleStateAtVolume(state.volume);
+        volMeterText.textContent = "V = " + fmtUA(s.volume, 2) + " мл";
+        scrubberReadout.textContent =
+          fmtUA(s.volume, 2) + " / " + fmtUA(DATA.maxVolume, 2) + " мл";
+        if (!SHOW_CHART) {
+          if (blindVolDisplay) {
+            blindVolDisplay.textContent = "V = " + fmtUA(s.volume, 2) + " мл";
+          }
+          return;
+        }
+        phSwatch.style.background = rgbaCss(s.color, Math.max(0.28, s.color.a));
+
+        if (state.showPhMeter) {
+          phMeterBox.classList.remove("hidden-mode");
+          phMeterText.textContent = "pH = " + fmtUA(s.ph, 2);
+          if (s.ph < 6.0) phMeterBox.style.color = "#ff8585";
+          else if (s.ph > 8.0) phMeterBox.style.color = "#7ee8fa";
+          else phMeterBox.style.color = "#7df5a8";
+        } else {
+          phMeterBox.classList.add("hidden-mode");
+          phMeterText.textContent = "pH приховано";
+          phMeterBox.style.color = "#cbd5e1";
+        }
+      }
+
+      // Прив'язка UI-подій.
+      for (let i = 0; i < modeButtons.length; i += 1) {
+        modeButtons[i].addEventListener("click", function () {
+          setMode(this.getAttribute("data-mode"));
+        });
+      }
+
+      btnOneDrop.addEventListener("click", triggerSingleDrop);
+      btnOneMl.addEventListener("click", triggerOneMl);
+      btnReset.addEventListener("click", resetExperiment);
+
+      stirSlider.addEventListener("input", function () {
+        state.stirSpeed = Number(this.value);
+        stirValue.textContent = state.stirSpeed + "%";
+      });
+
+      togglePhMeter.addEventListener("change", function () {
+        state.showPhMeter = Boolean(this.checked);
+        updateReadoutUI();
+      });
+
+      toggleEqPoint.addEventListener("change", function () {
+        state.showEqPoint = Boolean(this.checked);
+      });
+
+      scrubber.addEventListener("input", function () {
+        state.volume = clamp(Number(this.value), 0, DATA.maxVolume);
+        if (state.volume >= DATA.maxVolume && state.mode !== "pause") {
+          setMode("pause");
+        }
+        state.pendingDrop = null;
+        state.drops = [];
+        saveVolume(true);
+        syncScrubberUI();
+        updateReadoutUI();
+      });
+
+      // Інтерактивне наведення та перемотування кліком прямо по графіку.
+      let chartPlotBox = { x: 58, y: 26, w: 500, h: 360 };
+
+      function chartClientXToVolume(clientX) {
+        const rect = chartCanvas.getBoundingClientRect();
+        const x = clientX - rect.left;
+        if (x < chartPlotBox.x - 10 || x > chartPlotBox.x + chartPlotBox.w + 10) return null;
+        const frac = clamp((x - chartPlotBox.x) / Math.max(1, chartPlotBox.w), 0, 1);
+        const rawV = frac * DATA.maxVolume;
+        return clamp(Math.round(rawV / DATA.stepMl) * DATA.stepMl, 0, DATA.maxVolume);
+      }
+
+      chartCanvas.addEventListener("pointerdown", function (e) {
+        if (!SHOW_CHART) return;
+        const v = chartClientXToVolume(e.clientX);
+        if (v !== null) {
+          state.scrubbingChart = true;
+          chartCanvas.setPointerCapture(e.pointerId);
+          state.volume = v;
+          state.drops = [];
+          state.pendingDrop = null;
+          saveVolume(true);
+          syncScrubberUI();
+          updateReadoutUI();
+        }
+      });
+
+      chartCanvas.addEventListener("pointermove", function (e) {
+        if (!SHOW_CHART) return;
+        const v = chartClientXToVolume(e.clientX);
+        state.hoverVolume = v;
+        if (state.scrubbingChart && v !== null) {
+          state.volume = v;
+          saveVolume(true);
+          syncScrubberUI();
+          updateReadoutUI();
+        }
+      });
+
+      chartCanvas.addEventListener("pointerup", function () {
+        state.scrubbingChart = false;
+      });
+      chartCanvas.addEventListener("pointerleave", function () {
+        if (!state.scrubbingChart) state.hoverVolume = null;
+      });
+
+      /* ---------------------------------------------------------------
+         Крок фізики симуляції (dt обмежений для стабільності 60 FPS)
+      --------------------------------------------------------------- */
+      function stepSimulation(dt) {
+        state.time += dt;
+
+        // Обертання магнітного якоря (до ~14 рад/с на 100%).
+        const angularVel = (state.stirSpeed / 100) * 14.5;
+        state.stirAngle += angularVel * dt;
+
+        // Плавний поворот крана бюретки.
+        let targetAngle = MODE_ANGLES_DEG[state.mode];
+        if (state.manualImpulseTimer > 0) {
+          state.manualImpulseTimer = Math.max(0, state.manualImpulseTimer - dt);
+          targetAngle = Math.max(targetAngle, state.streamPulse > 0 ? 82 : 46);
+        }
+        state.stopcockAngle = lerp(state.stopcockAngle, targetAngle, 1 - Math.exp(-14 * dt));
+
+        // Додатковий візуальний струмінь після кнопки +1,0 мл.
+        if (state.streamPulse > 0) {
+          state.streamPulse = Math.max(0, state.streamPulse - dt);
+        }
+
+        // Генерація крапель або струменя.
+        if (state.volume < DATA.maxVolume) {
+          if (state.mode === "slow" || state.mode === "medium") {
+            const period = state.mode === "slow" ? 0.56 : 0.14; // ~1,8 краплі/с або ~7 крапель/с
+            if (!state.pendingDrop) {
+              state.pendingDrop = { growth: 0, period: period };
+            }
+            state.pendingDrop.growth += dt / state.pendingDrop.period;
+            if (state.pendingDrop.growth >= 1) {
+              state.pendingDrop = null;
+              state.drops.push({
+                y: null,
+                vy: 28,
+                vol: DATA.stepMl,
+                r: state.mode === "slow" ? 4.3 : 3.7,
+              });
+            }
+          } else if (state.mode === "fast") {
+            const flowMlPerSec = 3.2;
+            const added = addVolumeDelta(flowMlPerSec * dt);
+            if (added > 0) {
+              state.streamImpactTimer += dt;
+              if (state.streamImpactTimer >= 0.085) {
+                state.streamImpactTimer = 0;
+                spawnRipple(0.65);
+                spawnPlume(0.75);
+              }
+              syncScrubberUI();
+            }
+          }
+        } else if (state.mode !== "pause") {
+          setMode("pause");
+        }
+
+        // Рух падаючих крапель із прискоренням вільного падіння.
+        const g = computeLabGeometry(labSize.w, labSize.h);
+        const surfaceY = computeLiquidSurfaceY(g, state.volume);
+        const gravityPx = 1180;
+
+        for (let i = state.drops.length - 1; i >= 0; i -= 1) {
+          const d = state.drops[i];
+          if (d.y === null) d.y = g.tipY + 4;
+          d.vy += gravityPx * dt;
+          d.y += d.vy * dt;
+          if (d.y >= surfaceY) {
+            state.drops.splice(i, 1);
+            const added = addVolumeDelta(d.vol);
+            if (added > 0) {
+              spawnRipple(0.55);
+              spawnPlume(0.95);
+              saveVolume(true);
+              syncScrubberUI();
+            }
+          }
+        }
+
+        // Оновлення хвиль на поверхні.
+        for (let i = state.ripples.length - 1; i >= 0; i -= 1) {
+          state.ripples[i].age += dt;
+          if (state.ripples[i].age >= state.ripples[i].life) {
+            state.ripples.splice(i, 1);
+          }
+        }
+
+        // Оновлення локальних хмар забарвлення (закручування по спіралі).
+        const swirlVel = lerp(0.5, 9.8, state.stirSpeed / 100);
+        for (let i = state.plumes.length - 1; i >= 0; i -= 1) {
+          const p = state.plumes[i];
+          p.age += dt;
+          p.angle += swirlVel * dt;
+          p.radius += (14 + swirlVel * 3.1) * dt;
+          p.depthFrac = Math.min(0.68, p.depthFrac + (0.09 + swirlVel * 0.015) * dt);
+          if (p.age >= p.life) {
+            state.plumes.splice(i, 1);
+          }
+        }
+
+        updateReadoutUI();
+      }
+
+      /* ---------------------------------------------------------------
+         Рендер лівої панелі — лабораторна установка (60 FPS)
+      --------------------------------------------------------------- */
+      function drawLabScene() {
+        const g = computeLabGeometry(labSize.w, labSize.h);
+        const ctx = labCtx;
+        const sample = sampleStateAtVolume(state.volume);
+        const surfaceY = computeLiquidSurfaceY(g, state.volume);
+
+        ctx.clearRect(0, 0, g.w, g.h);
+
+        // Фон лабораторії (чистий світлий градієнт для контрасту на проєкторі).
+        const bgGrad = ctx.createLinearGradient(0, 0, 0, g.h);
+        bgGrad.addColorStop(0, "#f7faff");
+        bgGrad.addColorStop(0.78, "#edf3fa");
+        bgGrad.addColorStop(1, "#e1eaf4");
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, g.w, g.h);
+
+        // Тонка горизонтальна стільниця.
+        ctx.fillStyle = "#cfdbe8";
+        ctx.fillRect(0, g.tableY, g.w, g.h - g.tableY);
+        ctx.strokeStyle = "#b1c3d6";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(0, g.tableY);
+        ctx.lineTo(g.w, g.tableY);
+        ctx.stroke();
+
+        // 1. Штатив (основа, вертикальна стійка, тримач).
+        drawRetortStand(ctx, g);
+
+        // 2. Корпус магнітної мішалки.
+        drawMagneticStirrer(ctx, g);
+
+        // 3. Конічна колба Ерленмеєра з рідиною, якорем, воронкою та хмарами забарвлення.
+        drawFlaskAndLiquid(ctx, g, sample, surfaceY);
+
+        // 3б. Виносна етикетка аналіту ліворуч від стрижня штатива.
+        drawFlaskAnalyteLabel(ctx, g);
+
+        // 4. Падаючі краплі та струмінь.
+        drawStreamAndDrops(ctx, g, surfaceY);
+
+        // 5. Скляна бюретка (50,0 мл), шкала, меніск, етикетка та кран.
+        drawBurette(ctx, g);
+
+        // 6. Інтерактивна лупа-індикатор меніска + цифрове табло.
+        drawMeniscusLoupe(ctx, g);
+      }
+
+      function measureCalloutCard(ctx, formula, subText, maxWidth) {
+        const baseFormulaSize = 11.5;
+        const baseSubSize = 9.5;
+        let padX = 8;
+
+        const rawFormulaW = measureChemFormula(ctx, formula, baseFormulaSize, "700");
+        ctx.font = '600 ' + baseSubSize + 'px "Segoe UI", Arial, sans-serif';
+        const rawSubW = ctx.measureText(subText).width;
+        const rawContentW = Math.max(rawFormulaW, rawSubW);
+        let cardW = Math.ceil(rawContentW + padX * 2);
+        let scale = 1;
+
+        if (maxWidth > 0 && cardW > maxWidth) {
+          padX = 6;
+          const avail = Math.max(24, maxWidth - padX * 2);
+          scale = clamp(avail / Math.max(1, rawContentW), 0.76, 1.0);
+          const fW = measureChemFormula(ctx, formula, baseFormulaSize * scale, "700");
+          ctx.font = '600 ' + (baseSubSize * scale) + 'px "Segoe UI", Arial, sans-serif';
+          const sW = ctx.measureText(subText).width;
+          cardW = Math.min(Math.floor(maxWidth), Math.ceil(Math.max(fW, sW) + padX * 2));
+        }
+
+        const formulaSize = baseFormulaSize * scale;
+        const subSize = baseSubSize * scale;
+        const cardH = 30;
+        return {
+          w: cardW,
+          h: cardH,
+          padX: padX,
+          formulaSize: formulaSize,
+          subSize: subSize,
+        };
+      }
+
+      function drawReagentCalloutCard(ctx, opts) {
+        const x = opts.x;
+        const y = opts.y;
+        const metrics = opts.metrics;
+        const w = metrics.w;
+        const h = metrics.h;
+        const leaderY = opts.leaderY !== undefined ? opts.leaderY : y + h / 2;
+
+        ctx.save();
+
+        // Тонка лінія-виноска до скляної стінки з акуратною точкою-якорем.
+        if (opts.targetX !== undefined && opts.targetX > x + w) {
+          ctx.strokeStyle = "#8aa2bc";
+          ctx.lineWidth = 1.15;
+          ctx.beginPath();
+          ctx.moveTo(x + w, leaderY);
+          ctx.lineTo(opts.targetX, leaderY);
+          ctx.stroke();
+
+          ctx.fillStyle = "#6d8aa8";
+          ctx.beginPath();
+          ctx.arc(opts.targetX, leaderY, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Біла округлена картка (єдиний стиль для бюретки та колби).
+        ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+        ctx.strokeStyle = "#8aa2bc";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(x, y, w, h, 5);
+        ctx.fill();
+        ctx.stroke();
+
+        drawChemFormula(
+          ctx,
+          opts.formula,
+          x + w / 2,
+          y + 13,
+          metrics.formulaSize,
+          "700",
+          "#123b6d",
+          "center"
+        );
+        ctx.fillStyle = "#334e68";
+        ctx.font = '600 ' + metrics.subSize + 'px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = "center";
+        ctx.textBaseline = "alphabetic";
+        ctx.fillText(opts.subText, x + w / 2, y + 25);
+
+        ctx.restore();
+      }
+
+      function drawFlaskAnalyteLabel(ctx, g) {
+        const vol = Number(DATA.analyte.volume_ml);
+        const volText = Math.abs(vol - Math.round(vol)) < 1e-6
+          ? fmtUA(vol, 0)
+          : fmtUA(vol, 1);
+        const subText = IS_BLIND
+          ? "c = ? М · " + volText + " мл"
+          : fmtConcUA(DATA.analyte.concentration) + " М · " + volText + " мл";
+
+        const leftMargin = 8;
+        const rodGap = 10;
+        const maxCardW = Math.max(64, g.standX - 4 - rodGap - leftMargin);
+        const metrics = measureCalloutCard(ctx, DATA.analyte.formula, subText, maxCardW);
+
+        const cardX = Math.max(leftMargin, g.standX - 4 - rodGap - metrics.w);
+        const coneMidY = (g.flaskNeckBottomY + g.flaskBottomY) * 0.5;
+        const cardY = clamp(coneMidY - metrics.h / 2, g.flaskTopY, g.plateTopY - metrics.h - 6);
+        const leaderY = cardY + metrics.h / 2;
+        const flaskLeftWallX = g.centerX - (flaskInnerHalfWidthAtY(g, leaderY) + 2);
+
+        drawReagentCalloutCard(ctx, {
+          x: cardX,
+          y: cardY,
+          metrics: metrics,
+          formula: DATA.analyte.formula,
+          subText: subText,
+          leaderY: leaderY,
+          targetX: flaskLeftWallX,
+        });
+      }
+
+      function drawRetortStand(ctx, g) {
+        const baseLeft = Math.max(8, g.standX - 24);
+        const baseRight = Math.min(g.w - 18, g.centerX + g.stirrerW * 0.56);
+        const baseW = baseRight - baseLeft;
+
+        // Тінь на столі.
+        ctx.fillStyle = "rgba(18, 34, 54, 0.14)";
+        ctx.beginPath();
+        ctx.roundRect(baseLeft + 4, g.tableY - 4, baseW, 8, 4);
+        ctx.fill();
+
+        // Металева основа штатива.
+        const baseGrad = ctx.createLinearGradient(0, g.baseTopY, 0, g.tableY);
+        baseGrad.addColorStop(0, "#4b5a6c");
+        baseGrad.addColorStop(0.5, "#334153");
+        baseGrad.addColorStop(1, "#1e2938");
+        ctx.fillStyle = baseGrad;
+        ctx.beginPath();
+        ctx.roundRect(baseLeft, g.baseTopY, baseW, g.standBaseH, 4);
+        ctx.fill();
+
+        // Вертикальна хромована стійка.
+        const rodW = 8;
+        const rodTop = g.buretteTopY - 8;
+        const rodGrad = ctx.createLinearGradient(g.standX - rodW / 2, 0, g.standX + rodW / 2, 0);
+        rodGrad.addColorStop(0, "#6c7b8c");
+        rodGrad.addColorStop(0.35, "#e2eaf3");
+        rodGrad.addColorStop(0.65, "#9aa9b9");
+        rodGrad.addColorStop(1, "#4e5d6f");
+        ctx.fillStyle = rodGrad;
+        ctx.fillRect(g.standX - rodW / 2, rodTop, rodW, g.baseTopY - rodTop);
+
+        // Лапка-тримач бюретки.
+        const clampY = g.scaleTopY + g.scaleH * 0.28;
+        ctx.fillStyle = "#334153";
+        ctx.beginPath();
+        ctx.roundRect(g.standX - 9, clampY - 10, 18, 20, 4);
+        ctx.fill();
+        ctx.fillStyle = "#64748b";
+        ctx.fillRect(g.standX - 18, clampY - 3, 9, 6);
+
+        const armGrad = ctx.createLinearGradient(0, clampY - 4, 0, clampY + 4);
+        armGrad.addColorStop(0, "#dce4ee");
+        armGrad.addColorStop(1, "#7c8c9e");
+        ctx.fillStyle = armGrad;
+        ctx.fillRect(g.standX + 9, clampY - 3.5, g.buretteX - g.buretteHalfW - g.standX - 10, 7);
+
+        // Гумові губки навколо бюретки.
+        ctx.strokeStyle = "#1e2938";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(g.buretteX - g.buretteHalfW - 4, clampY - 8);
+        ctx.lineTo(g.buretteX - g.buretteHalfW + 1, clampY);
+        ctx.lineTo(g.buretteX - g.buretteHalfW - 4, clampY + 8);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(g.buretteX + g.buretteHalfW + 4, clampY - 8);
+        ctx.lineTo(g.buretteX + g.buretteHalfW - 1, clampY);
+        ctx.lineTo(g.buretteX + g.buretteHalfW + 4, clampY + 8);
+        ctx.stroke();
+      }
+
+      function drawMagneticStirrer(ctx, g) {
+        const x = g.centerX - g.stirrerW / 2;
+        const y = g.plateTopY;
+        const w = g.stirrerW;
+        const h = g.stirrerH;
+
+        // Керамічна верхня платформа.
+        ctx.fillStyle = "#e6eef6";
+        ctx.strokeStyle = "#9ab0c7";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(x + 6, y, w - 12, 8, [6, 6, 0, 0]);
+        ctx.fill();
+        ctx.stroke();
+
+        // Корпус мішалки.
+        const bodyGrad = ctx.createLinearGradient(x, y + 6, x, y + h);
+        bodyGrad.addColorStop(0, "#eef3f8");
+        bodyGrad.addColorStop(0.55, "#d2dce7");
+        bodyGrad.addColorStop(1, "#a9b9ca");
+        ctx.fillStyle = bodyGrad;
+        ctx.strokeStyle = "#6e8298";
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.roundRect(x, y + 6, w, h - 6, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        // Передня декоративна панель.
+        const panelY = y + h * 0.42;
+        ctx.fillStyle = "#1c2d42";
+        ctx.beginPath();
+        ctx.roundRect(x + 12, panelY, w - 24, h * 0.44, 5);
+        ctx.fill();
+
+        // Світлодіод живлення.
+        const isCompact = w < 190;
+        const ledX = x + (isCompact ? 21 : 26);
+        const ledY = panelY + h * 0.22;
+        const on = state.stirSpeed > 0;
+        if (on) {
+          const glow = ctx.createRadialGradient(ledX, ledY, 1, ledX, ledY, 9);
+          glow.addColorStop(0, "rgba(52, 232, 126, 0.95)");
+          glow.addColorStop(1, "rgba(52, 232, 126, 0)");
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(ledX, ledY, 9, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = on ? "#39e580" : "#516173";
+        ctx.beginPath();
+        ctx.arc(ledX, ledY, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Підпис та обертова ручка регулювання обертів.
+        ctx.fillStyle = "#b8cbe0";
+        ctx.font = isCompact
+          ? '600 8.2px "Segoe UI", Arial, sans-serif'
+          : '600 9px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillText("МАГНІТНА МІШАЛКА", x + (isCompact ? 29 : 36), ledY - 1);
+
+        const knobX = x + w - (isCompact ? 24 : 30);
+        const knobY = ledY;
+        const knobR = Math.min(8.5, h * 0.19);
+        ctx.fillStyle = "#d9e3ee";
+        ctx.strokeStyle = "#4d6178";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(knobX, knobY, knobR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        const knobAng = lerp(-Math.PI * 0.78, Math.PI * 0.78, state.stirSpeed / 100) - Math.PI / 2;
+        ctx.strokeStyle = "#1456a0";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(knobX, knobY);
+        ctx.lineTo(knobX + Math.cos(knobAng) * (knobR - 1.5), knobY + Math.sin(knobAng) * (knobR - 1.5));
+        ctx.stroke();
+      }
+
+      function traceFlaskPath(ctx, g) {
+        const cx = g.centerX;
+        const nx = g.flaskNeckHalfW;
+        const sx = g.flaskShoulderHalfW;
+        const bx = g.flaskBottomHalfW;
+        const top = g.flaskTopY;
+        const neckB = g.flaskNeckBottomY;
+        const shY = g.flaskShoulderY;
+        const bot = g.flaskBottomY;
+
+        ctx.beginPath();
+        ctx.moveTo(cx - nx, top);
+        ctx.lineTo(cx - nx, neckB);
+        ctx.lineTo(cx - sx, shY);
+        ctx.quadraticCurveTo(cx - bx - 1, bot, cx - bx + 10, bot);
+        ctx.lineTo(cx + bx - 10, bot);
+        ctx.quadraticCurveTo(cx + bx + 1, bot, cx + sx, shY);
+        ctx.lineTo(cx + nx, neckB);
+        ctx.lineTo(cx + nx, top);
+        ctx.closePath();
+      }
+
+      function drawFlaskAndLiquid(ctx, g, sample, surfaceY) {
+        const cx = g.centerX;
+        const surfHalfW = flaskInnerHalfWidthAtY(g, surfaceY);
+        const stirNorm = state.stirSpeed / 100;
+        const vortexDepth = Math.pow(stirNorm, 1.8) * Math.min(18, (g.flaskBottomY - surfaceY) * 0.42);
+
+        // Вміст колби (відсічений внутрішнім контуром колби).
+        ctx.save();
+        traceFlaskPath(ctx, g);
+        ctx.clip();
+
+        // Основний шар рідини (точний RGBA-колір від Python).
+        const liqGrad = ctx.createLinearGradient(0, surfaceY, 0, g.flaskBottomY);
+        const cTop = { r: sample.color.r, g: sample.color.g, b: sample.color.b, a: clamp(sample.color.a * 0.92, 0.12, 0.95) };
+        const cBot = { r: Math.max(0, sample.color.r - 16), g: Math.max(0, sample.color.g - 16), b: Math.max(0, sample.color.b - 12), a: clamp(sample.color.a * 1.08, 0.16, 0.96) };
+        liqGrad.addColorStop(0, rgbaCss(cTop));
+        liqGrad.addColorStop(1, rgbaCss(cBot));
+
+        ctx.fillStyle = liqGrad;
+        ctx.beginPath();
+        ctx.moveTo(cx - surfHalfW - 4, surfaceY);
+        if (vortexDepth > 0.6) {
+          ctx.quadraticCurveTo(cx - surfHalfW * 0.35, surfaceY + 1, cx, surfaceY + vortexDepth);
+          ctx.quadraticCurveTo(cx + surfHalfW * 0.35, surfaceY + 1, cx + surfHalfW + 4, surfaceY);
+        } else {
+          ctx.lineTo(cx + surfHalfW + 4, surfaceY);
+        }
+        ctx.lineTo(cx + g.flaskBottomHalfW + 8, g.flaskBottomY + 4);
+        ctx.lineTo(cx - g.flaskBottomHalfW - 8, g.flaskBottomY + 4);
+        ctx.closePath();
+        ctx.fill();
+
+        // Локальні кольорові хмари індикатора (спіральне закручування від мішалки).
+        if (DATA.plumeVisible && state.plumes.length > 0) {
+          const liqH = Math.max(18, g.flaskBottomY - surfaceY);
+          for (let i = 0; i < state.plumes.length; i += 1) {
+            const p = state.plumes[i];
+            const progress = p.age / p.life;
+            const alpha = Math.pow(1 - progress, 1.45) * 0.78 * p.intensity;
+            if (alpha <= 0.01) continue;
+
+            const py = surfaceY + p.depthFrac * liqH;
+            const maxX = Math.max(10, flaskInnerHalfWidthAtY(g, py) - 6);
+            const swirlR = Math.min(maxX * 0.72, p.radius * 0.58);
+            const px = cx + p.driftX + Math.sin(p.angle) * swirlR * 0.55;
+            const rx = Math.min(maxX * 0.92, p.radius * 0.82);
+            const ry = Math.max(5, rx * 0.42);
+
+            const pg = ctx.createRadialGradient(px, py, 1, px, py, rx);
+            pg.addColorStop(0, rgbaCss(DATA.plumeColor, alpha));
+            pg.addColorStop(0.55, rgbaCss(DATA.plumeColor, alpha * 0.52));
+            pg.addColorStop(1, rgbaCss(DATA.plumeColor, 0));
+
+            ctx.fillStyle = pg;
+            ctx.beginPath();
+            ctx.ellipse(px, py, rx, ry, Math.sin(p.angle) * 0.25, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Спіральні «вуса» завихрення.
+            ctx.strokeStyle = rgbaCss(DATA.plumeColor, alpha * 0.48);
+            ctx.lineWidth = lerp(3.4, 0.8, progress);
+            for (let s = 0; s < p.swirlSeeds.length; s += 1) {
+              const a0 = p.angle + p.swirlSeeds[s];
+              ctx.beginPath();
+              ctx.arc(
+                cx + Math.cos(a0) * 4,
+                py + s * 2.5,
+                Math.min(maxX * 0.82, swirlR * (0.65 + s * 0.18)),
+                a0,
+                a0 + 1.05
+              );
+              ctx.stroke();
+            }
+          }
+        }
+
+        // Білий тефлоновий магнітний якір (3D еліптичне обертання).
+        const barY = g.flaskBottomY - 6.5;
+        const barHalfLen = Math.min(18, g.flaskBottomHalfW * 0.34);
+        const projX = Math.cos(state.stirAngle) * barHalfLen;
+        const projY = Math.sin(state.stirAngle) * 2.2;
+        const absLen = Math.max(5, Math.abs(projX));
+
+        // Шлейф обертання при високих обертах.
+        if (stirNorm > 0.28) {
+          ctx.strokeStyle = "rgba(255, 255, 255, " + (stirNorm * 0.32).toFixed(3) + ")";
+          ctx.lineWidth = 4.2;
+          ctx.beginPath();
+          ctx.ellipse(cx, barY, barHalfLen, 2.8, 0, state.stirAngle - 0.9, state.stirAngle);
+          ctx.stroke();
+        }
+
+        // Тінь під якорем.
+        ctx.fillStyle = "rgba(15, 23, 42, 0.18)";
+        ctx.beginPath();
+        ctx.ellipse(cx, barY + 2.5, absLen, 2.6, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Корпус якоря.
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.lineWidth = 6.2;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(cx - projX, barY - projY);
+        ctx.lineTo(cx + projX, barY + projY);
+        ctx.stroke();
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 4.2;
+        ctx.beginPath();
+        ctx.moveTo(cx - projX, barY - projY);
+        ctx.lineTo(cx + projX, barY + projY);
+        ctx.stroke();
+
+        // Поверхневий еліпс (світлий відблиск рідини + воронка).
+        ctx.fillStyle = rgbaCss({
+          r: Math.min(255, sample.color.r + 36),
+          g: Math.min(255, sample.color.g + 36),
+          b: Math.min(255, sample.color.b + 36),
+          a: Math.min(0.75, sample.color.a + 0.14),
+        });
+        ctx.beginPath();
+        ctx.ellipse(cx, surfaceY, surfHalfW, Math.max(3.5, 4.5 + vortexDepth * 0.22), 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.62)";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.ellipse(cx, surfaceY, surfHalfW, Math.max(3.5, 4.5 + vortexDepth * 0.22), 0, Math.PI, Math.PI * 2);
+        ctx.stroke();
+
+        // Концентричні хвилі від крапель.
+        for (let i = 0; i < state.ripples.length; i += 1) {
+          const rp = state.ripples[i];
+          const k = rp.age / rp.life;
+          const rx = Math.min(surfHalfW - 2, lerp(3, rp.maxR, Math.pow(k, 0.65)));
+          const ry = Math.max(1.8, rx * 0.24);
+          ctx.strokeStyle = "rgba(255, 255, 255, " + ((1 - k) * 0.72 * rp.strength).toFixed(3) + ")";
+          ctx.lineWidth = lerp(1.9, 0.6, k);
+          ctx.beginPath();
+          ctx.ellipse(cx, surfaceY + vortexDepth * 0.18, rx, ry, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        ctx.restore();
+
+        // Скляні стінки колби та відблиски.
+        ctx.save();
+        traceFlaskPath(ctx, g);
+        const glassGrad = ctx.createLinearGradient(cx - g.flaskBottomHalfW, 0, cx + g.flaskBottomHalfW, 0);
+        glassGrad.addColorStop(0, "rgba(210, 232, 248, 0.24)");
+        glassGrad.addColorStop(0.18, "rgba(255, 255, 255, 0.42)");
+        glassGrad.addColorStop(0.5, "rgba(255, 255, 255, 0.04)");
+        glassGrad.addColorStop(0.84, "rgba(255, 255, 255, 0.26)");
+        glassGrad.addColorStop(1, "rgba(180, 210, 235, 0.26)");
+        ctx.fillStyle = glassGrad;
+        ctx.fill();
+
+        ctx.strokeStyle = "#52718f";
+        ctx.lineWidth = 2.0;
+        ctx.stroke();
+
+        // Обід горловини колби.
+        ctx.strokeStyle = "#486581";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.ellipse(cx, g.flaskTopY, g.flaskNeckHalfW + 3, 3.6, 0, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(235, 245, 255, 0.65)";
+        ctx.fill();
+        ctx.stroke();
+
+        // Діагональний відблиск на склі.
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.65)";
+        ctx.lineWidth = 3.2;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(cx - g.flaskNeckHalfW - 4, g.flaskNeckBottomY + 14);
+        ctx.lineTo(cx - g.flaskShoulderHalfW + 10, g.flaskShoulderY - 12);
+        ctx.stroke();
+
+        // Висококонтрастна шкала колби, узгоджена з рівнем рідини (150 або 250 мл).
+        const flaskCap = getFlaskCapacityMl();
+        const marks = flaskCap === 150 ? [25, 50, 75, 100, 125] : [50, 100, 150, 200];
+        ctx.font = '700 9.5px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
+        ctx.lineJoin = "round";
+
+        let highestDrawnMarkY = null;
+        for (let i = 0; i < marks.length; i += 1) {
+          const vol = marks[i];
+          const my = flaskVolumeToY(g, vol);
+          const wallX = cx + flaskInnerHalfWidthAtY(g, my);
+          const isMajor = vol % 50 === 0;
+          const tickLen = isMajor ? 8 : 6;
+          const tickRightX = wallX - 2;
+          const tickLeftX = tickRightX - tickLen;
+          const labelX = tickLeftX - 3;
+          const labelStr = String(vol);
+          const labelW = ctx.measureText(labelStr).width;
+
+          // Не малюємо «сирітську» насічку без підпису у вузькій верхній частині конуса.
+          if (labelX - labelW <= cx + 5) continue;
+
+          // Світле гало під насічкою для читабельності на рожевому/оранжевому розчині.
+          ctx.lineCap = "round";
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.90)";
+          ctx.lineWidth = 3.2;
+          ctx.beginPath();
+          ctx.moveTo(tickLeftX, my);
+          ctx.lineTo(tickRightX, my);
+          ctx.stroke();
+
+          ctx.strokeStyle = "#102a43";
+          ctx.lineWidth = isMajor ? 1.5 : 1.25;
+          ctx.beginPath();
+          ctx.moveTo(tickLeftX, my);
+          ctx.lineTo(tickRightX, my);
+          ctx.stroke();
+
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.94)";
+          ctx.lineWidth = 3.2;
+          ctx.strokeText(labelStr, labelX, my);
+          ctx.fillStyle = "#102a43";
+          ctx.fillText(labelStr, labelX, my);
+          highestDrawnMarkY = my;
+        }
+
+        // Компактний підпис одиниць "мл" трохи вище найвищої відображеної позначки.
+        if (highestDrawnMarkY !== null) {
+          const unitY = Math.max(g.flaskNeckBottomY + 8, highestDrawnMarkY - 12);
+          const unitRightX = cx + flaskInnerHalfWidthAtY(g, unitY) - 4;
+          ctx.font = '700 8.5px "Segoe UI", Arial, sans-serif';
+          const unitW = ctx.measureText("мл").width;
+          if (unitRightX - unitW > cx + 6) {
+            ctx.strokeStyle = "rgba(255, 255, 255, 0.94)";
+            ctx.lineWidth = 3.2;
+            ctx.strokeText("мл", unitRightX, unitY);
+            ctx.fillStyle = "#102a43";
+            ctx.fillText("мл", unitRightX, unitY);
+          }
+        }
+
+        ctx.restore();
+      }
+
+      function drawStreamAndDrops(ctx, g, surfaceY) {
+        const cx = g.buretteX;
+
+        // Висяча крапля на кінчику бюретки.
+        if (state.pendingDrop) {
+          const k = clamp(state.pendingDrop.growth, 0, 1);
+          const r = lerp(1.5, 4.4, Math.pow(k, 0.72));
+          ctx.fillStyle = "rgba(182, 219, 245, 0.88)";
+          ctx.strokeStyle = "rgba(74, 122, 162, 0.65)";
+          ctx.lineWidth = 0.8;
+          ctx.beginPath();
+          ctx.moveTo(cx - r * 0.52, g.tipY);
+          ctx.quadraticCurveTo(cx - r * 1.1, g.tipY + r * 1.25, cx, g.tipY + r * 2.05);
+          ctx.quadraticCurveTo(cx + r * 1.1, g.tipY + r * 1.25, cx + r * 0.52, g.tipY);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // Тонкий ламінарний струмінь у режимі «Швидко (струмінь)» або +1,0 мл.
+        if ((state.mode === "fast" && state.volume < DATA.maxVolume) || state.streamPulse > 0) {
+          const wobble = Math.sin(state.time * 42) * 0.6;
+          const grad = ctx.createLinearGradient(cx - 3, 0, cx + 3, 0);
+          grad.addColorStop(0, "rgba(130, 185, 224, 0.35)");
+          grad.addColorStop(0.45, "rgba(235, 247, 255, 0.92)");
+          grad.addColorStop(1, "rgba(120, 175, 218, 0.42)");
+          ctx.strokeStyle = grad;
+          ctx.lineWidth = state.mode === "fast" ? 3.2 : 4.0;
+          ctx.beginPath();
+          ctx.moveTo(cx, g.tipY - 1);
+          ctx.quadraticCurveTo(cx + wobble, (g.tipY + surfaceY) * 0.5, cx, surfaceY + 2);
+          ctx.stroke();
+        }
+
+        // Падаючі краплі (витягнута краплеподібна форма під час розгону).
+        for (let i = 0; i < state.drops.length; i += 1) {
+          const d = state.drops[i];
+          const y = d.y === null ? g.tipY + 4 : d.y;
+          const stretch = clamp(1 + d.vy / 720, 1, 1.85);
+          ctx.save();
+          ctx.fillStyle = "rgba(176, 216, 244, 0.90)";
+          ctx.strokeStyle = "rgba(65, 114, 155, 0.72)";
+          ctx.lineWidth = 0.8;
+          ctx.beginPath();
+          ctx.moveTo(cx, y - d.r * 1.45 * stretch);
+          ctx.bezierCurveTo(
+            cx + d.r * 1.15, y - d.r * 0.15,
+            cx + d.r * 1.05, y + d.r,
+            cx, y + d.r
+          );
+          ctx.bezierCurveTo(
+            cx - d.r * 1.05, y + d.r,
+            cx - d.r * 1.15, y - d.r * 0.15,
+            cx, y - d.r * 1.45 * stretch
+          );
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = "rgba(255, 255, 255, 0.8)";
+          ctx.beginPath();
+          ctx.ellipse(cx - d.r * 0.3, y + d.r * 0.1, d.r * 0.22, d.r * 0.45, -0.25, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      function drawBurette(ctx, g) {
+        const cx = g.buretteX;
+        const hw = g.buretteHalfW;
+        const frac = clamp(state.volume / DATA.maxVolume, 0, 1);
+        const meniscusY = g.scaleTopY + frac * g.scaleH;
+
+        // Внутрішній стовп титранту з увігнутим меніском.
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(cx - hw + 1.5, g.buretteTopY, hw * 2 - 3, g.scaleBottomY + 12 - g.buretteTopY);
+        ctx.clip();
+
+        if (state.volume < DATA.maxVolume + 0.01) {
+          const liqGrad = ctx.createLinearGradient(cx - hw, 0, cx + hw, 0);
+          liqGrad.addColorStop(0, "rgba(128, 184, 224, 0.48)");
+          liqGrad.addColorStop(0.35, "rgba(218, 239, 252, 0.56)");
+          liqGrad.addColorStop(0.75, "rgba(165, 209, 239, 0.46)");
+          liqGrad.addColorStop(1, "rgba(116, 174, 214, 0.52)");
+          ctx.fillStyle = liqGrad;
+          ctx.beginPath();
+          ctx.moveTo(cx - hw + 1, meniscusY - 4.5);
+          ctx.quadraticCurveTo(cx, meniscusY + 4.5, cx + hw - 1, meniscusY - 4.5);
+          ctx.lineTo(cx + hw - 1, g.scaleBottomY + 14);
+          ctx.lineTo(cx - hw + 1, g.scaleBottomY + 14);
+          ctx.closePath();
+          ctx.fill();
+
+          // Темна лінія увігнутого меніска (нижня точка = точний об'єм V).
+          ctx.strokeStyle = "#1d5b93";
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(cx - hw + 1.5, meniscusY - 4.2);
+          ctx.quadraticCurveTo(cx, meniscusY + 4.2, cx + hw - 1.5, meniscusY - 4.2);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // Скляний циліндр бюретки та звужений носик.
+        ctx.save();
+        const cylGrad = ctx.createLinearGradient(cx - hw, 0, cx + hw, 0);
+        cylGrad.addColorStop(0, "rgba(195, 220, 240, 0.30)");
+        cylGrad.addColorStop(0.24, "rgba(255, 255, 255, 0.52)");
+        cylGrad.addColorStop(0.65, "rgba(255, 255, 255, 0.06)");
+        cylGrad.addColorStop(1, "rgba(182, 210, 232, 0.32)");
+        ctx.fillStyle = cylGrad;
+        ctx.strokeStyle = "#486581";
+        ctx.lineWidth = 1.8;
+
+        ctx.beginPath();
+        ctx.moveTo(cx - hw, g.buretteTopY);
+        ctx.lineTo(cx - hw, g.scaleBottomY + 10);
+        ctx.lineTo(cx - 4.2, g.stopcockY - 6);
+        ctx.lineTo(cx + 4.2, g.stopcockY - 6);
+        ctx.lineTo(cx + hw, g.scaleBottomY + 10);
+        ctx.lineTo(cx + hw, g.buretteTopY);
+        ctx.fill();
+        ctx.stroke();
+
+        // Носик під краном.
+        ctx.fillStyle = "rgba(218, 236, 248, 0.65)";
+        ctx.beginPath();
+        ctx.moveTo(cx - 4.2, g.stopcockY + 6);
+        ctx.lineTo(cx - 1.8, g.tipY);
+        ctx.lineTo(cx + 1.8, g.tipY);
+        ctx.lineTo(cx + 4.2, g.stopcockY + 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Верхній фланець бюретки.
+        ctx.strokeStyle = "#3f5872";
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.ellipse(cx, g.buretteTopY, hw + 2.5, 2.8, 0, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(235, 244, 252, 0.85)";
+        ctx.fill();
+        ctx.stroke();
+
+        // Шкала 0–50 мл (довгі риски кожні 1 мл, короткі кожні 0,2 мл, підписи кожні 5 мл).
+        const pxPerMl = g.scaleH / DATA.maxVolume;
+        const showMinorTicks = pxPerMl >= 4.0;
+        ctx.strokeStyle = "#263f59";
+        ctx.fillStyle = "#1b334d";
+        ctx.font = '600 9.5px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
+
+        const stepMinor = showMinorTicks ? 0.2 : 1.0;
+        const totalSteps = Math.round(DATA.maxVolume / stepMinor);
+        for (let s = 0; s <= totalSteps; s += 1) {
+          const ml = s * stepMinor;
+          const y = g.scaleTopY + (ml / DATA.maxVolume) * g.scaleH;
+          const isFive = Math.abs(ml - Math.round(ml / 5) * 5) < 1e-6;
+          const isOne = Math.abs(ml - Math.round(ml)) < 1e-6;
+          let len = 4;
+          if (isFive) len = 10.5;
+          else if (isOne) len = 7.5;
+          ctx.lineWidth = isFive ? 1.25 : 0.75;
+          ctx.beginPath();
+          ctx.moveTo(cx - hw + 1.5, y);
+          ctx.lineTo(cx - hw + 1.5 + len, y);
+          ctx.stroke();
+          if (isFive) {
+            ctx.fillText(String(Math.round(ml)), cx - hw - 4, y);
+          }
+        }
+
+        // Етикетка титранту в єдиному стилі (динамічна ширина + автовинесення ліворуч від штатива).
+        const titrantSubText = fmtConcUA(DATA.titrant.concentration) + " М";
+        const betweenLeft = g.standX + 4 + 8;
+        const betweenRight = cx - hw - 16;
+        const betweenAvail = betweenRight - betweenLeft;
+        const naturalMetrics = measureCalloutCard(ctx, DATA.titrant.formula, titrantSubText, 0);
+
+        let lblMetrics = naturalMetrics;
+        let lblX = Math.max(8, cx - hw - lblMetrics.w - 22);
+        const lblY = g.buretteTopY + 6;
+        if (naturalMetrics.w <= betweenAvail) {
+          lblX = Math.max(betweenLeft, betweenRight - lblMetrics.w);
+        } else {
+          const leftMargin = 8;
+          const rodGap = 10;
+          const maxLeftW = Math.max(64, g.standX - 4 - rodGap - leftMargin);
+          lblMetrics = measureCalloutCard(ctx, DATA.titrant.formula, titrantSubText, maxLeftW);
+          lblX = Math.max(leftMargin, g.standX - 4 - rodGap - lblMetrics.w);
+        }
+
+        drawReagentCalloutCard(ctx, {
+          x: lblX,
+          y: lblY,
+          metrics: lblMetrics,
+          formula: DATA.titrant.formula,
+          subText: titrantSubText,
+          leaderY: lblY + lblMetrics.h / 2,
+          targetX: cx - hw,
+        });
+
+        // Поворотний тефлоново-скляний кран.
+        drawStopcock(ctx, cx, g.stopcockY, state.stopcockAngle);
+
+        ctx.restore();
+      }
+
+      function drawStopcock(ctx, cx, cy, angleDeg) {
+        ctx.save();
+        ctx.translate(cx, cy);
+
+        // Скляний корпус крана.
+        ctx.fillStyle = "#e2eef8";
+        ctx.strokeStyle = "#486581";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(-14, -5.5, 28, 11, 3);
+        ctx.fill();
+        ctx.stroke();
+
+        // Поворотна тефлонова ручка (0° горизонтально — закрито, 90° вертикально — повністю відкрито).
+        ctx.save();
+        ctx.rotate((angleDeg * Math.PI) / 180);
+        ctx.fillStyle = "#2563a6";
+        ctx.strokeStyle = "#123964";
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.roundRect(-20, -3.5, 40, 7, 3);
+        ctx.fill();
+        ctx.stroke();
+
+        // Білий центральний стрижень.
+        ctx.fillStyle = "#f8fafc";
+        ctx.beginPath();
+        ctx.arc(0, 0, 5.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#64748b";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.restore();
+      }
+
+      function drawMeniscusLoupe(ctx, g) {
+        const cx = g.buretteX;
+        const frac = clamp(state.volume / DATA.maxVolume, 0, 1);
+        const menY = g.scaleTopY + frac * g.scaleH;
+        const lx = g.loupeX;
+        const ly = g.loupeY;
+        const r = g.loupeRadius;
+
+        // З'єднувальна пунктирна лінія від меніска до лупи.
+        ctx.save();
+        ctx.strokeStyle = "rgba(20, 86, 160, 0.52)";
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(cx + g.buretteHalfW + 2, menY);
+        ctx.lineTo(lx - r, ly);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Тінь лупи.
+        ctx.fillStyle = "rgba(18, 34, 54, 0.16)";
+        ctx.beginPath();
+        ctx.arc(lx + 2, ly + 4, r + 3, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Збільшена картинка всередині лупи (крок 0,2 мл добре читається).
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(lx, ly, r, 0, Math.PI * 2);
+        ctx.clip();
+
+        ctx.fillStyle = "#f8fbff";
+        ctx.fillRect(lx - r, ly - r, r * 2, r * 2);
+
+        const zoomPxPerMl = r * 0.52;
+        const tubeW = r * 0.88;
+        const tubeLeft = lx - tubeW * 0.34;
+        const tubeRight = tubeLeft + tubeW;
+
+        // Класична синя смужка Шельбаха за меніском для чіткого відліку.
+        ctx.fillStyle = "#2b6cb0";
+        ctx.fillRect(lx - 4, ly - r, 8, r * 2);
+
+        // Збільшений стовп рідини.
+        const liqGrad = ctx.createLinearGradient(tubeLeft, 0, tubeRight, 0);
+        liqGrad.addColorStop(0, "rgba(148, 200, 236, 0.55)");
+        liqGrad.addColorStop(0.5, "rgba(220, 240, 255, 0.50)");
+        liqGrad.addColorStop(1, "rgba(140, 194, 232, 0.55)");
+        ctx.fillStyle = liqGrad;
+        ctx.beginPath();
+        ctx.moveTo(tubeLeft, ly - 10);
+        ctx.quadraticCurveTo((tubeLeft + tubeRight) / 2, ly + 10, tubeRight, ly - 10);
+        ctx.lineTo(tubeRight, ly + r);
+        ctx.lineTo(tubeLeft, ly + r);
+        ctx.closePath();
+        ctx.fill();
+
+        // Чітка лінія меніска та горизонтальний візир відліку.
+        ctx.strokeStyle = "#0e4378";
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(tubeLeft, ly - 10);
+        ctx.quadraticCurveTo((tubeLeft + tubeRight) / 2, ly + 10, tubeRight, ly - 10);
+        ctx.stroke();
+
+        ctx.strokeStyle = "rgba(185, 28, 28, 0.72)";
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(lx - r, ly);
+        ctx.lineTo(lx + r, ly);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Стінки трубки.
+        ctx.strokeStyle = "#486581";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(tubeLeft, ly - r);
+        ctx.lineTo(tubeLeft, ly + r);
+        ctx.moveTo(tubeRight, ly - r);
+        ctx.lineTo(tubeRight, ly + r);
+        ctx.stroke();
+
+        // Збільшена шкала (кожні 0,2 мл).
+        const minMl = Math.max(0, Math.floor((state.volume - 1.8) * 5) / 5);
+        const maxMl = Math.min(DATA.maxVolume, Math.ceil((state.volume + 1.8) * 5) / 5);
+        ctx.strokeStyle = "#1f3a56";
+        ctx.fillStyle = "#13293d";
+        ctx.font = '700 10px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
+
+        for (let m = Math.round(minMl * 5); m <= Math.round(maxMl * 5); m += 1) {
+          const ml = m / 5;
+          const yy = ly + (ml - state.volume) * zoomPxPerMl;
+          if (yy < ly - r - 4 || yy > ly + r + 4) continue;
+          const isInt = m % 5 === 0;
+          ctx.lineWidth = isInt ? 1.8 : 1.0;
+          const tickLen = isInt ? 15 : 8;
+          ctx.beginPath();
+          ctx.moveTo(tubeLeft + 1, yy);
+          ctx.lineTo(tubeLeft + 1 + tickLen, yy);
+          ctx.stroke();
+          if (isInt) {
+            ctx.fillText(String(Math.round(ml)), tubeLeft - 3, yy);
+          }
+        }
+
+        // Відблиск скла лінзи.
+        const glassGloss = ctx.createRadialGradient(lx - r * 0.35, ly - r * 0.35, 2, lx, ly, r);
+        glassGloss.addColorStop(0, "rgba(255, 255, 255, 0.42)");
+        glassGloss.addColorStop(0.65, "rgba(255, 255, 255, 0.0)");
+        glassGloss.addColorStop(1, "rgba(18, 52, 92, 0.14)");
+        ctx.fillStyle = glassGloss;
+        ctx.fillRect(lx - r, ly - r, r * 2, r * 2);
+
+        ctx.restore();
+
+        // Хромована оправа лупи.
+        ctx.strokeStyle = "#1456a0";
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.arc(lx, ly, r, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Підпис та електронне табло під лупою.
+        const boxW = Math.max(98, r * 2.04);
+        const boxH = 26;
+        const boxX = lx - boxW / 2;
+        const boxY = ly + r + 8;
+        ctx.fillStyle = "#102033";
+        ctx.strokeStyle = "#2b4461";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(boxX, boxY, boxW, boxH, 7);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "#e2eeff";
+        ctx.font = '700 12.5px "Consolas", "Courier New", monospace';
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("V = " + fmtUA(state.volume, 2) + " мл", lx, boxY + boxH / 2 + 0.5);
+
+        ctx.fillStyle = "#35516e";
+        ctx.font = '700 11px "Segoe UI", Arial, sans-serif';
+        ctx.fillText("Лупа меніска (4×)", lx, ly - r - 11);
+
+        ctx.restore();
+      }
+
+      /* ---------------------------------------------------------------
+         Рендер правої панелі — синхронізований графік титрування
+      --------------------------------------------------------------- */
+      function drawChartScene() {
+        if (!SHOW_CHART) return;
+        const ctx = chartCtx;
+        const w = chartSize.w;
+        const h = chartSize.h;
+        ctx.clearRect(0, 0, w, h);
+
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, w, h);
+
+        const padL = 56;
+        const padR = 24;
+        const padT = 26;
+        const padB = 54;
+        const pw = Math.max(120, w - padL - padR);
+        const ph = Math.max(120, h - padT - padB);
+        chartPlotBox = { x: padL, y: padT, w: pw, h: ph };
+
+        function xOf(v) {
+          return padL + (v / DATA.maxVolume) * pw;
+        }
+        function yOf(p) {
+          return padT + ((14 - p) / 14) * ph;
+        }
+
+        // Фон області побудови.
+        ctx.fillStyle = "#fbfdff";
+        ctx.fillRect(padL, padT, pw, ph);
+
+        // Кольорова напівпрозора смуга інтервалу переходу індикатора.
+        const indMin = clamp(DATA.indicator.ph_min, 0, 14);
+        const indMax = clamp(DATA.indicator.ph_max, 0, 14);
+        const yBandTop = yOf(indMax);
+        const yBandBot = yOf(indMin);
+        const bandGrad = ctx.createLinearGradient(0, yBandBot, 0, yBandTop);
+        const cLow = DATA.indicator.colorless_acid_form
+          ? { r: 235, g: 205, b: 222, a: 0.24 }
+          : { r: DATA.indicator.acid_rgba.r, g: DATA.indicator.acid_rgba.g, b: DATA.indicator.acid_rgba.b, a: 0.20 };
+        const cHigh = { r: DATA.indicator.base_rgba.r, g: DATA.indicator.base_rgba.g, b: DATA.indicator.base_rgba.b, a: 0.26 };
+        bandGrad.addColorStop(0, rgbaCss(cLow));
+        bandGrad.addColorStop(1, rgbaCss(cHigh));
+        ctx.fillStyle = bandGrad;
+        ctx.fillRect(padL, yBandTop, pw, yBandBot - yBandTop);
+
+        ctx.strokeStyle = rgbaCss(cHigh, 0.48);
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(padL, yBandTop);
+        ctx.lineTo(padL + pw, yBandTop);
+        ctx.moveTo(padL, yBandBot);
+        ctx.lineTo(padL + pw, yBandBot);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Підпис смуги індикатора.
+        const bandLabel =
+          DATA.indicator.name_uk + ": pH " +
+          fmtUA(DATA.indicator.ph_min, 1) + "–" + fmtUA(DATA.indicator.ph_max, 1);
+        ctx.font = '700 11.5px "Segoe UI", Arial, sans-serif';
+        ctx.fillStyle = "#5c2044";
+        ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
+        const bandMidY = (yBandTop + yBandBot) / 2;
+        ctx.fillText(bandLabel, padL + pw - 8, bandMidY);
+
+        // Координатна сітка.
+        ctx.font = '600 11.5px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
+        for (let p = 0; p <= 14; p += 2) {
+          const yy = yOf(p);
+          ctx.strokeStyle = p === 7 ? "rgba(19, 122, 67, 0.45)" : "#e6edf5";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(padL, yy);
+          ctx.lineTo(padL + pw, yy);
+          ctx.stroke();
+          ctx.fillStyle = "#354f6b";
+          ctx.fillText(String(p), padL - 8, yy);
+        }
+
+        // Опорна лінія pH = 7.
+        const y7 = yOf(7);
+        ctx.strokeStyle = "rgba(19, 122, 67, 0.42)";
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        ctx.moveTo(padL, y7);
+        ctx.lineTo(padL + pw, y7);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = "#137a43";
+        ctx.font = '600 10.5px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = "left";
+        ctx.fillText("pH = 7 (нейтральне)", padL + 8, y7 - 8);
+
+        // Вертикальна сітка X (крок 5 мл).
+        const xStep = DATA.maxVolume <= 25 ? 5 : 5;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        ctx.font = '600 11.5px "Segoe UI", Arial, sans-serif';
+        for (let v = 0; v <= DATA.maxVolume + 1e-6; v += xStep) {
+          const xx = xOf(v);
+          ctx.strokeStyle = "#e6edf5";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(xx, padT);
+          ctx.lineTo(xx, padT + ph);
+          ctx.stroke();
+          ctx.fillStyle = "#354f6b";
+          ctx.fillText(String(Math.round(v)), xx, padT + ph + 8);
+        }
+
+        // Рамка осей.
+        ctx.strokeStyle = "#6a839e";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(padL, padT, pw, ph);
+
+        // Проєкція точки еквівалентності (режим викладача — вимкнено за замовчуванням).
+        if (state.showEqPoint && DATA.eqPoints.length > 0) {
+          const eq = DATA.eqPoints[0];
+          if (eq.in_range && eq.volume_ml >= 0 && eq.volume_ml <= DATA.maxVolume) {
+            const ex = xOf(eq.volume_ml);
+            const ey = yOf(eq.ph);
+            ctx.save();
+            ctx.strokeStyle = "#c0264e";
+            ctx.lineWidth = 1.6;
+            ctx.setLineDash([6, 4]);
+            ctx.beginPath();
+            ctx.moveTo(ex, padT + ph);
+            ctx.lineTo(ex, ey);
+            ctx.lineTo(padL, ey);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            ctx.fillStyle = "#ffffff";
+            ctx.strokeStyle = "#c0264e";
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            ctx.arc(ex, ey, 6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            const eqText =
+              "Т.Е.: V = " + fmtUA(eq.volume_ml, 2) + " мл" +
+              (state.showPhMeter ? ", pH = " + fmtUA(eq.ph, 2) : "");
+            ctx.font = '700 11.5px "Segoe UI", Arial, sans-serif';
+            const tw = ctx.measureText(eqText).width + 14;
+            const bx = ex + 10 + tw > padL + pw ? ex - tw - 10 : ex + 10;
+            const by = ey - 26 < padT + 6 ? ey + 10 : ey - 28;
+            ctx.fillStyle = "rgba(255, 241, 245, 0.96)";
+            ctx.strokeStyle = "#c0264e";
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.roundRect(bx, by, tw, 22, 6);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = "#8f1837";
+            ctx.textAlign = "left";
+            ctx.textBaseline = "middle";
+            ctx.fillText(eqText, bx + 7, by + 11);
+            ctx.restore();
+          } else {
+            ctx.fillStyle = "#b45309";
+            ctx.font = '700 11.5px "Segoe UI", Arial, sans-serif';
+            ctx.textAlign = "left";
+            ctx.textBaseline = "top";
+            ctx.fillText(
+              "Точка еквівалентності (" + fmtUA(eq.volume_ml, 2) + " мл) за межами бюретки",
+              padL + 10,
+              padT + 8
+            );
+          }
+        }
+
+        // Синхронна крива титрування: у task_review завжди показується повністю.
+        const currentSample = sampleStateAtVolume(state.volume);
+        ctx.save();
+        ctx.strokeStyle = "#1456a0";
+        ctx.lineWidth = 2.8;
+        ctx.lineJoin = "round";
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        let started = false;
+        for (let i = 0; i < DATA.volumes.length; i += 1) {
+          const vv = DATA.volumes[i];
+          if (!IS_REVIEW && vv > state.volume) break;
+          const xx = xOf(vv);
+          const yy = yOf(DATA.ph[i]);
+          if (!started) {
+            ctx.moveTo(xx, yy);
+            started = true;
+          } else {
+            ctx.lineTo(xx, yy);
+          }
+        }
+        const curX = xOf(currentSample.volume);
+        const curY = yOf(currentSample.ph);
+        if (!IS_REVIEW) {
+          if (!started) {
+            ctx.moveTo(curX, curY);
+          } else {
+            ctx.lineTo(curX, curY);
+          }
+        }
+        ctx.stroke();
+        ctx.restore();
+
+        // Вертикальний маркер об'єму студента у режимі розбору (task_review).
+        if (IS_REVIEW && DATA.studentVolumeMl !== null) {
+          const stuSample = sampleStateAtVolume(DATA.studentVolumeMl);
+          const sx = xOf(stuSample.volume);
+          const sy = yOf(stuSample.ph);
+          const eqRef = DATA.eqPoints.length > 0 ? DATA.eqPoints[0] : null;
+          const closeToEq = eqRef !== null && Math.abs(stuSample.volume - eqRef.volume_ml) < 6;
+
+          ctx.save();
+          ctx.strokeStyle = "#d97706";
+          ctx.lineWidth = 2.0;
+          ctx.setLineDash([5, 4]);
+          ctx.beginPath();
+          ctx.moveTo(sx, padT);
+          ctx.lineTo(sx, padT + ph);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.fillStyle = "#fef3c7";
+          ctx.strokeStyle = "#b45309";
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.arc(sx, sy, 5.8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          const stuText = "V студ. = " + fmtUA(stuSample.volume, 2) + " мл";
+          ctx.font = '700 11.5px "Segoe UI", Arial, sans-serif';
+          const stw = ctx.measureText(stuText).width + 14;
+          let sbx;
+          if (eqRef && closeToEq) {
+            // Розносимо плашку V студ. по інший бік від Т.Е., щоб уникнути перекриття.
+            sbx = stuSample.volume >= eqRef.volume_ml ? sx + 10 : sx - stw - 10;
+          } else {
+            sbx = sx + 10 + stw > padL + pw ? sx - stw - 10 : sx + 10;
+          }
+          sbx = clamp(sbx, padL + 4, padL + pw - stw - 4);
+          const sby = padT + ph - 30;
+          ctx.fillStyle = "rgba(255, 251, 235, 0.96)";
+          ctx.strokeStyle = "#d97706";
+          ctx.lineWidth = 1.25;
+          ctx.beginPath();
+          ctx.roundRect(sbx, sby, stw, 22, 6);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = "#92400e";
+          ctx.textAlign = "left";
+          ctx.textBaseline = "middle";
+          ctx.fillText(stuText, sbx + 7, sby + 11);
+          ctx.restore();
+        }
+
+        // Маркер поточного стану.
+        ctx.fillStyle = "rgba(20, 86, 160, 0.18)";
+        ctx.beginPath();
+        ctx.arc(curX, curY, 11, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = currentSample.color.a < 0.25 ? "#1456a0" : rgbaCss(currentSample.color, 0.96);
+        ctx.strokeStyle = "#0e315c";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(curX, curY, 5.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Компактний підпис біля маркера (pH ховається, якщо вимкнено перемикач).
+        if (state.showPhMeter) {
+          const tag = fmtUA(currentSample.ph, 2);
+          ctx.font = '700 11px "Consolas", "Courier New", monospace';
+          const tw = ctx.measureText(tag).width + 10;
+          const tx = curX + 12 + tw > padL + pw ? curX - tw - 12 : curX + 12;
+          const ty = clamp(curY - 10, padT + 4, padT + ph - 22);
+          ctx.fillStyle = "rgba(16, 32, 51, 0.90)";
+          ctx.beginPath();
+          ctx.roundRect(tx, ty, tw, 18, 4);
+          ctx.fill();
+          ctx.fillStyle = "#ffffff";
+          ctx.textAlign = "left";
+          ctx.textBaseline = "middle";
+          ctx.fillText(tag, tx + 5, ty + 9.5);
+        }
+
+        // Лінія наведення курсора (підказка для викладача).
+        if (state.hoverVolume !== null && !state.scrubbingChart) {
+          const hs = sampleStateAtVolume(state.hoverVolume);
+          const hx = xOf(hs.volume);
+          ctx.strokeStyle = "rgba(71, 85, 105, 0.35)";
+          ctx.lineWidth = 1;
+          ctx.setLineDash([3, 3]);
+          ctx.beginPath();
+          ctx.moveTo(hx, padT);
+          ctx.lineTo(hx, padT + ph);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          const tipText =
+            "V = " + fmtUA(hs.volume, 2) + " мл" +
+            (state.showPhMeter ? " · pH = " + fmtUA(hs.ph, 2) : "");
+          ctx.font = '600 11.5px "Segoe UI", Arial, sans-serif';
+          const tipW = ctx.measureText(tipText).width + 14;
+          const tipX = clamp(hx - tipW / 2, padL + 4, padL + pw - tipW - 4);
+          ctx.fillStyle = "rgba(255, 255, 255, 0.94)";
+          ctx.strokeStyle = "#94a3b8";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.roundRect(tipX, padT + 6, tipW, 20, 5);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = "#1e293b";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(tipText, tipX + tipW / 2, padT + 16);
+        }
+
+        // Підписи осей.
+        ctx.fillStyle = "#142235";
+        ctx.font = '700 13.5px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = "center";
+        ctx.textBaseline = "bottom";
+        ctx.fillText("Об'єм титранту, мл", padL + pw / 2, h - 10);
+
+        ctx.save();
+        ctx.translate(18, padT + ph / 2);
+        ctx.rotate(-Math.PI / 2);
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("pH", 0, 0);
+        ctx.restore();
+
+        // Підказка внизу про перемотування кліком.
+        ctx.fillStyle = "#5f758e";
+        ctx.font = '600 11px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = "right";
+        ctx.textBaseline = "bottom";
+        ctx.fillText("Клікніть або перетягніть на графіку для перемотування", padL + pw, padT - 7);
+      }
+
+      /* ---------------------------------------------------------------
+         Головний цикл 60 FPS (requestAnimationFrame)
+      --------------------------------------------------------------- */
+      let lastTs = 0;
+
+      function frame(ts) {
+        if (lastTs === 0) lastTs = ts;
+        const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
+        lastTs = ts;
+
+        stepSimulation(dt);
+        drawLabScene();
+        drawChartScene();
+
+        window.requestAnimationFrame(frame);
+      }
+
+      syncScrubberUI();
+      updateReadoutUI();
+      window.requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>

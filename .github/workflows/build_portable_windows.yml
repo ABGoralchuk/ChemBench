@@ -1,0 +1,263 @@
+name: Збірка портативної версії ChemBench для Windows
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-portable-windows:
+    name: Портативний архів Windows x64
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      PYTHON_VERSION: "3.11.9"
+      DIST_ROOT: 'dist\ChemBench'
+      ARCHIVE_NAME: "ChemBench_Portable_Win64.zip"
+
+    steps:
+      - name: Отримати код репозиторію
+        uses: actions/checkout@v4
+
+      - name: Підготувати портативний Python 3.11.9 Embeddable (64-bit)
+        run: |
+          $ErrorActionPreference = "Stop"
+          if (Test-Path "dist") {
+            Remove-Item -LiteralPath "dist" -Recurse -Force
+          }
+          $pyDir = Join-Path $env:DIST_ROOT "python_embed"
+          New-Item -ItemType Directory -Path $pyDir -Force | Out-Null
+
+          $pyZip = "python-embed.zip"
+          $pyUrl = "https://www.python.org/ftp/python/$($env:PYTHON_VERSION)/python-$($env:PYTHON_VERSION)-embed-amd64.zip"
+          Write-Host "Завантаження Python Embeddable: $pyUrl"
+          Invoke-WebRequest -Uri $pyUrl -OutFile $pyZip
+          Expand-Archive -LiteralPath $pyZip -DestinationPath $pyDir -Force
+          Remove-Item -LiteralPath $pyZip -Force
+
+          $pthPath = Join-Path $pyDir "python311._pth"
+          $pthContent = Get-Content -LiteralPath $pthPath -Raw
+          $pthContent = $pthContent -replace '#\s*import site', 'import site'
+          if ($pthContent -notmatch '(?m)^\.\.\\app\s*$') {
+            $pthContent = $pthContent.TrimEnd() + "`r`n..\app`r`n"
+          }
+          Set-Content -LiteralPath $pthPath -Value $pthContent -Encoding Ascii -NoNewline
+
+          $getPip = "get-pip.py"
+          Invoke-WebRequest -Uri "https://bootstrap.pypa.io/get-pip.py" -OutFile $getPip
+          $pyExe = Join-Path $pyDir "python.exe"
+          & $pyExe $getPip --no-warn-script-location
+          if ($LASTEXITCODE -ne 0) { throw "Помилка встановлення pip" }
+          Remove-Item -LiteralPath $getPip -Force
+
+          & $pyExe -m pip install --no-warn-script-location -r requirements.txt
+          if ($LASTEXITCODE -ne 0) { throw "Помилка встановлення залежностей з requirements.txt" }
+
+      - name: Завантажити портативний MinGit 64-bit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $gitDir = Join-Path $env:DIST_ROOT "mingit"
+          New-Item -ItemType Directory -Path $gitDir -Force | Out-Null
+
+          $headers = @{
+            "User-Agent" = "ChemBench-CI"
+            "Accept"     = "application/vnd.github+json"
+          }
+          if ($env:GH_TOKEN) {
+            $headers["Authorization"] = "Bearer $($env:GH_TOKEN)"
+          }
+
+          $release = Invoke-RestMethod -Uri "https://api.github.com/repos/git-for-windows/git/releases/latest" -Headers $headers
+          $asset = $release.assets | Where-Object {
+            $_.name -match '^MinGit-[0-9].*-64-bit\.zip$' -and $_.name -notmatch 'busybox'
+          } | Select-Object -First 1
+
+          if (-not $asset) {
+            throw "Не знайдено архів MinGit 64-bit у останньому релізі git-for-windows"
+          }
+
+          Write-Host "Завантаження MinGit: $($asset.name)"
+          $gitZip = "mingit.zip"
+          Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $gitZip
+          Expand-Archive -LiteralPath $gitZip -DestinationPath $gitDir -Force
+          Remove-Item -LiteralPath $gitZip -Force
+
+          $gitExe = Join-Path $gitDir "cmd\git.exe"
+          & $gitExe --version
+          if ($LASTEXITCODE -ne 0) { throw "MinGit не запустився" }
+
+      - name: Клонувати репозиторій у dist\ChemBench\app та очистити .git\config
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO_SLUG: ${{ github.repository }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $gitExe = Join-Path $env:DIST_ROOT "mingit\cmd\git.exe"
+          $appDir = Join-Path $env:DIST_ROOT "app"
+          $publicUrl = "https://github.com/$($env:REPO_SLUG).git"
+          $cloneUrl = if ($env:GH_TOKEN) {
+            "https://x-access-token:$($env:GH_TOKEN)@github.com/$($env:REPO_SLUG).git"
+          } else {
+            $publicUrl
+          }
+
+          & $gitExe clone --branch main --single-branch $cloneUrl $appDir
+          if ($LASTEXITCODE -ne 0) { throw "Не вдалося клонувати гілку main у $appDir" }
+
+          # Встановлюємо чистий публічний HTTPS URL і видаляємо будь-які тимчасові заголовки автентифікації
+          & $gitExe -C $appDir remote set-url origin $publicUrl
+          if ($LASTEXITCODE -ne 0) { throw "Не вдалося оновити remote origin" }
+
+          & $gitExe -C $appDir config --unset-all http.extraheader 2>$null
+          & $gitExe -C $appDir config --unset-all http.https://github.com/.extraheader 2>$null
+          $global:LASTEXITCODE = 0
+
+          $gitConfigPath = Join-Path $appDir ".git\config"
+          $cfgText = Get-Content -LiteralPath $gitConfigPath -Raw
+          if ($cfgText -notmatch [regex]::Escape($publicUrl)) {
+            throw "У .git\config відсутній очікуваний публічний URL: $publicUrl"
+          }
+          foreach ($forbidden in @("extraheader", "x-access-token", "AUTHORIZATION")) {
+            if ($cfgText -match [regex]::Escape($forbidden)) {
+              throw "У .git\config виявлено заборонений токен/заголовок: $forbidden"
+            }
+          }
+          Write-Host "Перевірка .git\config пройдена: чистий публічний URL $publicUrl"
+
+      - name: Скопіювати скрипти запуску та інструкцію у корінь збірки
+        run: |
+          $ErrorActionPreference = "Stop"
+          $files = @(
+            "Start_ChemBench.bat",
+            "Update_ChemBench.bat",
+            "Create_Shortcut.bat",
+            "ІНСТРУКЦІЯ.txt"
+          )
+          foreach ($name in $files) {
+            $src = Join-Path "packaging" $name
+            if (-not (Test-Path -LiteralPath $src)) {
+              throw "Відсутній обов'язковий файл: $src"
+            }
+            Copy-Item -LiteralPath $src -Destination (Join-Path $env:DIST_ROOT $name) -Force
+          }
+          Write-Host "Усі 4 файли запуску та інструкцію скопійовано у $($env:DIST_ROOT)"
+
+      - name: Виконати димовий тест портативного Python та модулів ядра
+        run: |
+          $ErrorActionPreference = "Stop"
+          $pyExe = Join-Path $env:DIST_ROOT "python_embed\python.exe"
+          $smokeCode = @"
+          import importlib
+          import pathlib
+          import sys
+          import streamlit
+          import numpy
+          import scipy
+          from PIL import Image
+
+          core_modules = [
+              "core.formatting",
+              "core.reagents",
+              "core.titration_engine",
+              "core.titration_tasks",
+              "core.gas_laws_engine",
+              "core.gas_laws_tasks",
+              "core.kinetics_engine",
+              "core.kinetics_tasks",
+              "core.equilibrium_engine",
+              "core.equilibrium_tasks",
+              "core.solubility_engine",
+              "core.solubility_tasks",
+              "core.redox_engine",
+              "core.redox_tasks",
+          ]
+          for mod in core_modules:
+              importlib.import_module(mod)
+
+          from modules.registry import get_registered_modules
+          registered = get_registered_modules()
+          assert len(registered) == 7, f"Очікувалося 7 модулів, отримано {len(registered)}"
+
+          assets = pathlib.Path(r"dist\ChemBench\app\assets")
+          with Image.open(assets / "chembench_icon.png") as png:
+              assert png.width >= 256 and png.height >= 256
+          with Image.open(assets / "chembench.ico") as ico:
+              sizes = set(ico.info.get("sizes", set()))
+              expected = {(16, 16), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)}
+              assert expected.issubset(sizes), f"Відсутні розміри ICO: {sizes}"
+
+          print(f"SMOKE OK: Python {sys.version.split()[0]}, Streamlit {streamlit.__version__}, модулів={len(registered)}")
+          "@
+          & $pyExe -c $smokeCode
+          if ($LASTEXITCODE -ne 0) { throw "Димовий тест портативного Python завершився з помилкою" }
+
+      - name: Запакувати портативну збірку у ChemBench_Portable_Win64.zip
+        run: |
+          $ErrorActionPreference = "Stop"
+          $pyExe = Join-Path $env:DIST_ROOT "python_embed\python.exe"
+          $zipCode = @"
+          import pathlib
+          import zipfile
+
+          src_root = pathlib.Path(r"dist\ChemBench").resolve()
+          out_zip = pathlib.Path(r"ChemBench_Portable_Win64.zip").resolve()
+          if out_zip.exists():
+              out_zip.unlink()
+
+          with zipfile.ZipFile(out_zip, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+              for item in sorted(src_root.rglob("*")):
+                  if item.is_file():
+                      rel = item.relative_to(src_root).as_posix()
+                      zf.write(item, arcname=f"ChemBench/{rel}")
+
+          with zipfile.ZipFile(out_zip, "r") as zf:
+              names = set(zf.namelist())
+              roots = {n.split("/", 1)[0] for n in names}
+              assert roots == {"ChemBench"}, f"Неочікувані кореневі папки в архіві: {roots}"
+              required = [
+                  "ChemBench/Start_ChemBench.bat",
+                  "ChemBench/Update_ChemBench.bat",
+                  "ChemBench/Create_Shortcut.bat",
+                  "ChemBench/ІНСТРУКЦІЯ.txt",
+                  "ChemBench/python_embed/python.exe",
+                  "ChemBench/mingit/cmd/git.exe",
+                  "ChemBench/app/app.py",
+              ]
+              for req in required:
+                  assert req in names, f"В архіві відсутній файл: {req}"
+
+          size_mb = out_zip.stat().st_size / (1024 * 1024)
+          print(f"ZIP OK: {out_zip.name} ({size_mb:.1f} МБ, файлів: {len(names)})")
+          "@
+          & $pyExe -c $zipCode
+          if ($LASTEXITCODE -ne 0) { throw "Не вдалося створити або перевірити ZIP-архів" }
+
+      - name: Завантажити архів як GitHub Actions Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ChemBench_Portable_Win64
+          path: ChemBench_Portable_Win64.zip
+          if-no-files-found: error
+
+      - name: Опублікувати GitHub Release для тегу v*
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          gh release view "$($env:TAG_NAME)" *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload "$($env:TAG_NAME)" "$($env:ARCHIVE_NAME)" --clobber
+          } else {
+            gh release create "$($env:TAG_NAME)" "$($env:ARCHIVE_NAME)" --title "ChemBench $($env:TAG_NAME)" --generate-notes
+          }
+          if ($LASTEXITCODE -ne 0) { throw "Помилка публікації GitHub Release" }

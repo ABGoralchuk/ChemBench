@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ChemBench — Кінетика реакцій (інтерактивна симуляція)</title>
+  <script id="kinetics-data-slot">
+    window.KINETICS_DATA = window.KINETICS_DATA || null;
+  </script>
+  <style>
+    :root {
+      --bg: #eef3f9;
+      --surface: #ffffff;
+      --surface-soft: #f5f8fc;
+      --border: #cfdbe8;
+      --text: #142235;
+      --muted: #4b617b;
+      --primary: #1456a0;
+      --ok: #137a43;
+      --warn: #b45309;
+      --shadow: 0 4px 18px rgba(20, 34, 53, 0.08);
+      --font-sans: "Segoe UI", Arial, sans-serif;
+      --font-mono: "Consolas", "Courier New", monospace;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      overflow-x: hidden;
+    }
+
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      padding: 8px 10px 10px;
+      width: 100%;
+      height: 100vh;
+      min-height: 550px;
+      max-height: 670px;
+      max-width: 1920px;
+      margin: 0 auto;
+    }
+
+    .workspace-grid {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: minmax(360px, 0.96fr) minmax(400px, 1.04fr);
+      gap: 12px;
+    }
+
+    .panel-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 14px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-soft);
+      flex: 0 0 auto;
+      flex-wrap: wrap;
+    }
+
+    .panel-title {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: #123b6d;
+      white-space: nowrap;
+    }
+
+    .chip {
+      font-size: 12px;
+      font-weight: 700;
+      color: #1e4268;
+      background: #e6f0fc;
+      border: 1px solid #c6dbf4;
+      padding: 2px 10px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .chip.cat-on {
+      background: #dcfce7;
+      border-color: #86efac;
+      color: #166534;
+    }
+
+    .canvas-wrap {
+      position: relative;
+      flex: 1 1 auto;
+      min-height: 220px;
+      width: 100%;
+    }
+
+    .canvas-wrap canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .charts-stack {
+      position: relative;
+      flex: 1 1 auto;
+      min-height: 0;
+      display: grid;
+      grid-template-rows: 1fr 1fr;
+      gap: 1px;
+      background: var(--border);
+    }
+
+    .chart-slot {
+      position: relative;
+      background: #ffffff;
+      min-height: 0;
+    }
+
+    .chart-slot canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .is-hidden { display: none !important; }
+
+    .blind-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: linear-gradient(160deg, #f4f8fc 0%, #e7f0fa 100%);
+      z-index: 4;
+    }
+
+    .blind-card {
+      max-width: 420px;
+      width: 100%;
+      background: #ffffff;
+      border: 1.5px solid #bfd2e6;
+      border-radius: 16px;
+      box-shadow: 0 10px 26px rgba(18, 59, 109, 0.10);
+      padding: 22px 24px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .blind-icon {
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      background: #e6f0fc;
+      border: 1px solid #c4daf4;
+      color: #1456a0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      font-weight: 800;
+    }
+
+    .blind-card h3 { margin: 0; font-size: 18px; font-weight: 800; color: #123b6d; }
+    .blind-card p { margin: 0; font-size: 14px; line-height: 1.48; color: #334e68; font-weight: 500; }
+
+    .controls-bar {
+      flex: 0 0 auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+      padding: 8px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .btn-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+    button.ctrl-btn {
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 700;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #f8fafd;
+      color: var(--text);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    button.ctrl-btn:hover { background: #ebf3fc; border-color: #7ea5cf; }
+    button.ctrl-btn.primary { background: var(--primary); border-color: var(--primary); color: #ffffff; }
+    button.ctrl-btn.primary:hover { background: #0f4482; }
+    button.ctrl-btn.reset { background: #fff3f3; border-color: #e4a9a9; color: #b91c1c; }
+
+    .readouts { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .readout-pill {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+      background: #102033;
+      color: #e2eeff;
+      border-radius: 7px;
+      padding: 4px 10px;
+      white-space: nowrap;
+    }
+
+    @media (max-width: 860px) {
+      .app-shell { height: auto; max-height: none; }
+      .workspace-grid { grid-template-columns: 1fr; }
+      .canvas-wrap { min-height: 300px; }
+      .charts-stack { min-height: 380px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <div class="workspace-grid">
+      <section class="panel-card" aria-label="Реакційна камера">
+        <div class="panel-header">
+          <span class="panel-title" id="chamberTitle">Реакційна камера (теорія зіткнень)</span>
+          <span class="chip" id="catChip">Без каталізатора</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="chamberCanvas" aria-label="Анімація зіткнень молекул і перетворення реагентів у продукти"></canvas>
+        </div>
+      </section>
+
+      <section class="panel-card" aria-label="Графіки кінетики">
+        <div class="panel-header">
+          <span class="panel-title">Енергетичний профіль та криві c(t)</span>
+          <span class="chip" id="orderChip">1-й порядок</span>
+        </div>
+        <div class="charts-stack" id="chartsStack">
+          <div class="chart-slot">
+            <canvas id="energyCanvas" aria-label="Профіль потенціальної енергії реакції"></canvas>
+          </div>
+          <div class="chart-slot">
+            <canvas id="concCanvas" aria-label="Кінетичні криві концентрацій реагенту і продукту"></canvas>
+          </div>
+          <div class="blind-overlay is-hidden" id="blindOverlay">
+            <div class="blind-card">
+              <div class="blind-icon" aria-hidden="true">?</div>
+              <h3 id="blindTitle">Графіки приховано</h3>
+              <p id="blindDesc">У режимі задачі графіки енергетичного профілю та концентрації приховано до перевірки. Увімкніть перемикач у лівій панелі, щоб показати їх для розбору.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="controls-bar" aria-label="Панель керування симуляцією">
+      <div class="btn-group">
+        <button type="button" class="ctrl-btn primary" id="btnStart">▶ Старт</button>
+        <button type="button" class="ctrl-btn" id="btnPause">⏸ Пауза</button>
+        <button type="button" class="ctrl-btn reset" id="btnReset">↺ Скинути</button>
+      </div>
+      <div class="readouts">
+        <span class="readout-pill" id="timeReadout">t = 0,00 с</span>
+        <span class="readout-pill" id="convReadout">Перетворено: 0 / 56 (0%)</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      function fmtUA(val, digits) {
+        const d = typeof digits === "number" ? digits : 2;
+        return Number(val).toFixed(d).replace(".", ",");
+      }
+
+      function clamp(val, min, max) {
+        return Math.max(min, Math.min(max, val));
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function buildDemoData() {
+        const n = 81;
+        const coord = [];
+        const eUncat = [];
+        const eCat = [];
+        const eR = 123;
+        const dH = -98;
+        const eaU = 75;
+        const eaC = 49;
+        for (let i = 0; i < n; i += 1) {
+          const xi = i / (n - 1);
+          const s = xi * xi * xi * (10 - 15 * xi + 6 * xi * xi);
+          const base = eR + dH * s;
+          const bump = Math.pow(Math.sin(Math.PI * xi), 2);
+          coord.push(Number(xi.toFixed(3)));
+          eUncat.push(Number((base + (eR + eaU - (eR + 0.5 * dH)) * bump).toFixed(2)));
+          eCat.push(Number((base + (eR + eaC - (eR + 0.5 * dH)) * bump).toFixed(2)));
+        }
+        const tHalf = 22.0;
+        const tEnd = 4.5 * tHalf;
+        const times = [];
+        const react = [];
+        const prod = [];
+        const k = Math.log(2) / tHalf;
+        for (let i = 0; i < n; i += 1) {
+          const t = (i / (n - 1)) * tEnd;
+          const c = Math.exp(-k * t);
+          times.push(Number(t.toFixed(3)));
+          react.push(Number(c.toFixed(4)));
+          prod.push(Number((1 - c).toFixed(4)));
+        }
+        return {
+          mode: "demo",
+          show_charts: true,
+          storage_key: null,
+          reaction: {
+            id: "h2o2_decomp",
+            name_uk: "Розклад гідроген пероксиду",
+            equation_unicode: "2H₂O₂ → 2H₂O + O₂↑",
+            reactant_label_uk: "H₂O₂",
+            product_label_uk: "H₂O / O₂",
+            order: 1,
+            catalyst_name_uk: "MnO₂ (манган(IV) оксид)",
+          },
+          c0_mol_l: 1.0,
+          temp_c: 25.0,
+          temp_k: 298.15,
+          use_catalyst: false,
+          t_half_s: tHalf,
+          t_end_s: tEnd,
+          energy: {
+            coord: coord,
+            uncat: eUncat,
+            cat: eCat,
+            e_reactants: eR,
+            e_products: eR + dH,
+            ea_uncat: eaU,
+            ea_cat: eaC,
+            delta_h: dH,
+          },
+          kinetics: {
+            times: times,
+            reactant: react,
+            product: prod,
+          },
+        };
+      }
+
+      const RAW = (window.KINETICS_DATA && window.KINETICS_DATA.energy) ? window.KINETICS_DATA : buildDemoData();
+      const MODE = (RAW.mode === "task_blind" || RAW.mode === "task_review") ? RAW.mode : "demo";
+      const SHOW_CHARTS = MODE === "demo" ? true : Boolean(RAW.show_charts);
+      const IS_REVIEW = MODE === "task_review";
+      const STORAGE_KEY = (typeof RAW.storage_key === "string" && RAW.storage_key.length > 0) ? RAW.storage_key : null;
+
+      const tEnd = Math.max(0.01, Number(RAW.t_end_s || 100));
+      const tHalf = Number(RAW.t_half_s || tEnd / 4);
+      const c0 = Math.max(0.01, Number(RAW.c0_mol_l || 1.0));
+      const useCat = Boolean(RAW.use_catalyst);
+
+      // DOM елементи.
+      const chamberCanvas = document.getElementById("chamberCanvas");
+      const chamberCtx = chamberCanvas.getContext("2d");
+      const energyCanvas = document.getElementById("energyCanvas");
+      const energyCtx = energyCanvas.getContext("2d");
+      const concCanvas = document.getElementById("concCanvas");
+      const concCtx = concCanvas.getContext("2d");
+      const blindOverlay = document.getElementById("blindOverlay");
+      const blindTitle = document.getElementById("blindTitle");
+      const blindDesc = document.getElementById("blindDesc");
+
+      const chamberTitle = document.getElementById("chamberTitle");
+      const catChip = document.getElementById("catChip");
+      const orderChip = document.getElementById("orderChip");
+      const timeReadout = document.getElementById("timeReadout");
+      const convReadout = document.getElementById("convReadout");
+      const btnStart = document.getElementById("btnStart");
+      const btnPause = document.getElementById("btnPause");
+      const btnReset = document.getElementById("btnReset");
+
+      chamberTitle.textContent = "Камера: " + RAW.reaction.equation_unicode;
+      orderChip.textContent = RAW.reaction.order + "-й порядок · t = " + fmtUA(RAW.temp_c, 0) + " °C";
+      if (useCat) {
+        catChip.textContent = "Каталізатор: " + RAW.reaction.catalyst_name_uk;
+        catChip.classList.add("cat-on");
+      } else {
+        catChip.textContent = "Без каталізатора";
+      }
+
+      if (!SHOW_CHARTS) {
+        blindOverlay.classList.remove("is-hidden");
+        if (IS_REVIEW) {
+          blindTitle.textContent = "Графіки приховано викладачем";
+          blindDesc.textContent = "Увімкніть перемикач у лівій панелі, щоб знову відкрити енергетичний профіль і кінетичні криві.";
+        }
+      }
+
+      // Стан симуляції (збереження прогресу у sessionStorage).
+      const TOTAL_PARTICLES = 56;
+      const PLAY_DURATION_SEC = 10.0; // Візуальний масштаб: повна крива за ~10 с екрана.
+
+      function loadSimProgress() {
+        if (!STORAGE_KEY) return null;
+        try {
+          const val = Number(window.sessionStorage.getItem(STORAGE_KEY));
+          return Number.isFinite(val) ? clamp(val, 0, 1) : null;
+        } catch (_) {
+          return null;
+        }
+      }
+
+      function saveSimProgress(frac) {
+        if (!STORAGE_KEY) return;
+        try {
+          window.sessionStorage.setItem(STORAGE_KEY, clamp(frac, 0, 1).toFixed(4));
+        } catch (_) {}
+      }
+
+      const saved = loadSimProgress();
+      const state = {
+        frac: saved !== null ? saved : (IS_REVIEW ? 1.0 : 0.0),
+        running: MODE === "demo",
+        time: 0.0,
+        lastSaveMs: 0,
+      };
+
+      btnStart.addEventListener("click", function () {
+        if (state.frac >= 0.999) {
+          resetSimulation();
+        }
+        state.running = true;
+      });
+      btnPause.addEventListener("click", function () {
+        state.running = false;
+        saveSimProgress(state.frac);
+      });
+      btnReset.addEventListener("click", resetSimulation);
+      window.addEventListener("pagehide", function () { saveSimProgress(state.frac); });
+
+      // Частинки у реакційній камері.
+      const particles = [];
+      const flashes = [];
+      for (let i = 0; i < TOTAL_PARTICLES; i += 1) {
+        const ang = (i * 2.39996) + Math.random() * 0.4;
+        const mag = 0.65 + Math.random() * 0.7;
+        particles.push({
+          x: 0.06 + Math.random() * 0.88,
+          y: 0.08 + Math.random() * 0.74,
+          vx: Math.cos(ang) * mag,
+          vy: Math.sin(ang) * mag,
+          isProduct: false,
+          r: 5.2 + (i % 2) * 0.7,
+        });
+      }
+
+      function convertedCount() {
+        let count = 0;
+        for (let i = 0; i < particles.length; i += 1) {
+          if (particles[i].isProduct) count += 1;
+        }
+        return count;
+      }
+
+      function resetSimulation() {
+        state.frac = 0.0;
+        state.running = false;
+        flashes.length = 0;
+        for (let i = 0; i < particles.length; i += 1) {
+          particles[i].isProduct = false;
+        }
+        saveSimProgress(0.0);
+      }
+
+      function sampleConcAtFrac(frac) {
+        const times = RAW.kinetics.times;
+        const rArr = RAW.kinetics.reactant;
+        const pArr = RAW.kinetics.product;
+        const maxIdx = times.length - 1;
+        const fIdx = clamp(frac, 0, 1) * maxIdx;
+        const i0 = Math.floor(fIdx);
+        const i1 = Math.min(maxIdx, i0 + 1);
+        const a = fIdx - i0;
+        return {
+          t: lerp(times[i0], times[i1], a),
+          r: lerp(rArr[i0], rArr[i1], a),
+          p: lerp(pArr[i0], pArr[i1], a),
+        };
+      }
+
+      // Синхронізація кількості перетворених частинок із точною аналітичною кривою c(t).
+      function syncParticlesWithCurve(cur) {
+        const targetProducts = Math.round((cur.p / c0) * TOTAL_PARTICLES);
+        let curCount = convertedCount();
+        if (curCount < targetProducts) {
+          let needed = targetProducts - curCount;
+          for (let i = 0; i < particles.length && needed > 0; i += 1) {
+            if (!particles[i].isProduct) {
+              // При ввімкненому каталізаторі переважно спалахує біля поверхні знизу.
+              if (useCat && particles[i].y < 0.62 && Math.random() < 0.55) continue;
+              particles[i].isProduct = true;
+              flashes.push({ x: particles[i].x, y: particles[i].y, age: 0, life: 0.42 });
+              needed -= 1;
+            }
+          }
+          // Гарантоване доганяння кількості.
+          for (let i = 0; i < particles.length && needed > 0; i += 1) {
+            if (!particles[i].isProduct) {
+              particles[i].isProduct = true;
+              flashes.push({ x: particles[i].x, y: particles[i].y, age: 0, life: 0.42 });
+              needed -= 1;
+            }
+          }
+        } else if (curCount > targetProducts) {
+          let revert = curCount - targetProducts;
+          for (let i = particles.length - 1; i >= 0 && revert > 0; i -= 1) {
+            if (particles[i].isProduct) {
+              particles[i].isProduct = false;
+              revert -= 1;
+            }
+          }
+        }
+      }
+
+      // HiDPI Canvas sizing.
+      const cSize = { w: 480, h: 460 };
+      const eSize = { w: 480, h: 220 };
+      const kSize = { w: 480, h: 220 };
+
+      function syncCanvas(canvas, ctx, target) {
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        const bw = Math.round(rect.width * dpr);
+        const bh = Math.round(rect.height * dpr);
+        if (canvas.width !== bw || canvas.height !== bh) {
+          canvas.width = bw;
+          canvas.height = bh;
+        }
+        target.w = rect.width;
+        target.h = rect.height;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      function refreshAll() {
+        syncCanvas(chamberCanvas, chamberCtx, cSize);
+        syncCanvas(energyCanvas, energyCtx, eSize);
+        syncCanvas(concCanvas, concCtx, kSize);
+      }
+
+      if (typeof ResizeObserver !== "undefined") {
+        const ro = new ResizeObserver(refreshAll);
+        ro.observe(chamberCanvas.parentElement);
+        ro.observe(energyCanvas.parentElement);
+        ro.observe(concCanvas.parentElement);
+      }
+      window.addEventListener("resize", refreshAll);
+      refreshAll();
+
+      function step(dt) {
+        state.time += dt;
+        const speedMult = clamp(Math.sqrt(RAW.temp_k / 298.15), 0.7, 2.1);
+        const maxY = useCat ? 0.84 : 0.94;
+
+        for (let i = 0; i < particles.length; i += 1) {
+          const p = particles[i];
+          p.x += p.vx * dt * 0.24 * speedMult;
+          p.y += p.vy * dt * 0.24 * speedMult;
+          if (p.x < 0.04) { p.x = 0.04; p.vx = Math.abs(p.vx); }
+          if (p.x > 0.96) { p.x = 0.96; p.vx = -Math.abs(p.vx); }
+          if (p.y < 0.05) { p.y = 0.05; p.vy = Math.abs(p.vy); }
+          if (p.y > maxY) { p.y = maxY; p.vy = -Math.abs(p.vy); }
+        }
+
+        if (state.running) {
+          const rateBoost = useCat ? 1.55 : 1.0;
+          state.frac = clamp(state.frac + (dt / PLAY_DURATION_SEC) * rateBoost, 0, 1);
+          if (state.frac >= 1.0) {
+            state.running = false;
+            saveSimProgress(state.frac);
+          } else {
+            const nowMs = Date.now();
+            if (nowMs - state.lastSaveMs > 180) {
+              state.lastSaveMs = nowMs;
+              saveSimProgress(state.frac);
+            }
+          }
+        }
+
+        for (let i = flashes.length - 1; i >= 0; i -= 1) {
+          flashes[i].age += dt;
+          if (flashes[i].age >= flashes[i].life) {
+            flashes.splice(i, 1);
+          }
+        }
+
+        const cur = sampleConcAtFrac(state.frac);
+        syncParticlesWithCurve(cur);
+
+        const done = convertedCount();
+        const pct = Math.round((done / TOTAL_PARTICLES) * 100);
+        const tText = cur.t < 10 ? fmtUA(cur.t, 2) : fmtUA(cur.t, 1);
+        timeReadout.textContent = "t = " + tText + " с";
+        convReadout.textContent = "Перетворено: " + done + " / " + TOTAL_PARTICLES + " (" + pct + "%)";
+        return cur;
+      }
+
+      function drawChamber() {
+        const ctx = chamberCtx;
+        const w = cSize.w;
+        const h = cSize.h;
+        ctx.clearRect(0, 0, w, h);
+
+        const bg = ctx.createLinearGradient(0, 0, 0, h);
+        bg.addColorStop(0, "#f7fbff");
+        bg.addColorStop(1, "#e8f0f9");
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, w, h);
+
+        // Каталітична поверхня з активними центрами (коли каталізатор увімкнено).
+        if (useCat) {
+          const plateY = h * 0.87;
+          const pg = ctx.createLinearGradient(0, plateY, 0, h);
+          pg.addColorStop(0, "#64748b");
+          pg.addColorStop(1, "#334155");
+          ctx.fillStyle = pg;
+          ctx.fillRect(0, plateY, w, h - plateY);
+
+          const slots = 7;
+          for (let i = 0; i < slots; i += 1) {
+            const sx = (i + 0.5) * (w / slots);
+            const pulse = 0.5 + 0.5 * Math.sin(state.time * 4.5 + i);
+            ctx.fillStyle = "rgba(52, 211, 153, " + (0.65 + 0.35 * pulse).toFixed(2) + ")";
+            ctx.beginPath();
+            ctx.arc(sx, plateY, 8, Math.PI, 0, false);
+            ctx.fill();
+          }
+
+          ctx.fillStyle = "#f1f5f9";
+          ctx.font = '700 11px "Segoe UI", Arial, sans-serif';
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("Активні центри каталізатора: " + RAW.reaction.catalyst_name_uk, w / 2, plateY + (h - plateY) * 0.56);
+        }
+
+        // Спалахи перехідного стану при ефективному зіткненні (E ≥ Ea).
+        for (let i = 0; i < flashes.length; i += 1) {
+          const fl = flashes[i];
+          const k = fl.age / fl.life;
+          const fx = fl.x * w;
+          const fy = fl.y * h;
+          const r = lerp(6, 26, k);
+          const g = ctx.createRadialGradient(fx, fy, 1, fx, fy, r);
+          g.addColorStop(0, "rgba(255, 245, 157, " + (0.95 * (1 - k)).toFixed(3) + ")");
+          g.addColorStop(0.5, "rgba(251, 146, 60, " + (0.65 * (1 - k)).toFixed(3) + ")");
+          g.addColorStop(1, "rgba(251, 146, 60, 0)");
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(fx, fy, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Молекули реагентів (сині) та продуктів (зелені).
+        for (let i = 0; i < particles.length; i += 1) {
+          const p = particles[i];
+          const px = p.x * w;
+          const py = p.y * h;
+          ctx.fillStyle = p.isProduct ? "#10b981" : "#2563eb";
+          ctx.strokeStyle = p.isProduct ? "#065f46" : "#1e3a8a";
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.arc(px, py, p.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = "rgba(255,255,255,0.65)";
+          ctx.beginPath();
+          ctx.arc(px - p.r * 0.3, py - p.r * 0.3, p.r * 0.28, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Легенда вгорі камери.
+        ctx.fillStyle = "rgba(255,255,255,0.9)";
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(10, 10, 232, 26, 8);
+        ctx.fill();
+        ctx.stroke();
+        ctx.font = '700 11.5px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = "#2563eb";
+        ctx.beginPath(); ctx.arc(24, 23, 5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#1e293b";
+        ctx.fillText(RAW.reaction.reactant_label_uk, 34, 23);
+        ctx.fillStyle = "#10b981";
+        ctx.beginPath(); ctx.arc(124, 23, 5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#1e293b";
+        ctx.fillText(RAW.reaction.product_label_uk, 134, 23);
+      }
+
+      function drawEnergyProfile() {
+        if (!SHOW_CHARTS) return;
+        const ctx = energyCtx;
+        const w = eSize.w;
+        const h = eSize.h;
+        ctx.clearRect(0, 0, w, h);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, w, h);
+
+        const en = RAW.energy;
+        const padL = 52;
+        const padR = 18;
+        const padT = 26;
+        const padB = 30;
+        const pw = Math.max(80, w - padL - padR);
+        const ph = Math.max(60, h - padT - padB);
+
+        const maxE = Math.max.apply(null, en.uncat) * 1.12;
+        const minE = 0;
+        function xOf(xi) { return padL + xi * pw; }
+        function yOf(val) { return padT + (1 - (val - minE) / Math.max(1e-6, maxE - minE)) * ph; }
+
+        ctx.fillStyle = "#fbfdff";
+        ctx.fillRect(padL, padT, pw, ph);
+        ctx.strokeStyle = "#94a3b8";
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(padL, padT, pw, ph);
+
+        // Опорні рівні реагентів і продуктів.
+        ctx.save();
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(padL, yOf(en.e_reactants));
+        ctx.lineTo(padL + pw, yOf(en.e_reactants));
+        ctx.moveTo(padL, yOf(en.e_products));
+        ctx.lineTo(padL + pw, yOf(en.e_products));
+        ctx.stroke();
+        ctx.restore();
+
+        // Пунктирна крива без каталізатора.
+        ctx.save();
+        ctx.strokeStyle = "#64748b";
+        ctx.lineWidth = 2.1;
+        ctx.setLineDash([6, 4]);
+        ctx.beginPath();
+        for (let i = 0; i < en.coord.length; i += 1) {
+          const xx = xOf(en.coord[i]);
+          const yy = yOf(en.uncat[i]);
+          if (i === 0) ctx.moveTo(xx, yy); else ctx.lineTo(xx, yy);
+        }
+        ctx.stroke();
+        ctx.restore();
+
+        // Суцільна крива з каталізатором.
+        ctx.save();
+        ctx.strokeStyle = "#10b981";
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        for (let i = 0; i < en.coord.length; i += 1) {
+          const xx = xOf(en.coord[i]);
+          const yy = yOf(en.cat[i]);
+          if (i === 0) ctx.moveTo(xx, yy); else ctx.lineTo(xx, yy);
+        }
+        ctx.stroke();
+        ctx.restore();
+
+        // Стрілки Ea, Ea(кат) і незмінного ΔH.
+        const midX = xOf(0.5);
+        const yR = yOf(en.e_reactants);
+        const yP = yOf(en.e_products);
+        const yPeakU = yOf(en.e_reactants + en.ea_uncat);
+        const yPeakC = yOf(en.e_reactants + en.ea_cat);
+
+        // Ea (без каталізатора)
+        ctx.strokeStyle = "#475569";
+        ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(midX - 24, yR); ctx.lineTo(midX - 24, yPeakU); ctx.stroke();
+        ctx.fillStyle = "#334155";
+        ctx.font = '700 10px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
+        ctx.fillText("Ea = " + fmtUA(en.ea_uncat, 0), midX - 28, (yR + yPeakU) / 2);
+
+        // Ea(кат)
+        ctx.strokeStyle = "#047857";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(midX + 20, yR); ctx.lineTo(midX + 20, yPeakC); ctx.stroke();
+        ctx.fillStyle = "#065f46";
+        ctx.textAlign = "left";
+        ctx.fillText("Ea(кат) = " + fmtUA(en.ea_cat, 0), midX + 25, (yR + yPeakC) / 2);
+
+        // ΔH (спільний для обох кривих!)
+        const dhX = xOf(0.87);
+        ctx.strokeStyle = "#b45309";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.moveTo(dhX, yR); ctx.lineTo(dhX, yP); ctx.stroke();
+        ctx.fillStyle = "#92400e";
+        ctx.textAlign = "right";
+        ctx.fillText("ΔH = " + fmtUA(en.delta_h, 0), dhX - 6, (yR + yP) / 2);
+
+        // Заголовки осей.
+        ctx.fillStyle = "#123b6d";
+        ctx.font = '700 11.5px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.fillText("Енергетичний профіль (кДж/моль)", padL, 7);
+
+        ctx.fillStyle = "#334e68";
+        ctx.font = '600 10.5px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = "center";
+        ctx.textBaseline = "bottom";
+        ctx.fillText("Координата реакції (ΔH незмінний з каталізатором)", padL + pw / 2, h - 5);
+      }
+
+      function drawConcChart(cur) {
+        if (!SHOW_CHARTS) return;
+        const ctx = concCtx;
+        const w = kSize.w;
+        const h = kSize.h;
+        ctx.clearRect(0, 0, w, h);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, w, h);
+
+        const padL = 52;
+        const padR = 18;
+        const padT = 26;
+        const padB = 34;
+        const pw = Math.max(80, w - padL - padR);
+        const ph = Math.max(60, h - padT - padB);
+
+        const times = RAW.kinetics.times;
+        const rArr = RAW.kinetics.reactant;
+        const pArr = RAW.kinetics.product;
+
+        function xOf(t) { return padL + (t / tEnd) * pw; }
+        function yOf(c) { return padT + (1 - c / (c0 * 1.08)) * ph; }
+
+        ctx.fillStyle = "#fbfdff";
+        ctx.fillRect(padL, padT, pw, ph);
+
+        // Сітка Y.
+        ctx.font = '600 10px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
+        for (let i = 0; i <= 4; i += 1) {
+          const val = (c0 * i) / 4;
+          const yy = yOf(val);
+          ctx.strokeStyle = "#e6edf5";
+          ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(padL, yy); ctx.lineTo(padL + pw, yy); ctx.stroke();
+          ctx.fillStyle = "#354f6b";
+          ctx.fillText(fmtUA(val, 2), padL - 6, yy);
+        }
+
+        ctx.strokeStyle = "#94a3b8";
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(padL, padT, pw, ph);
+
+        // Вертикальна лінія t₁/₂.
+        if (tHalf > 0 && tHalf <= tEnd) {
+          const hx = xOf(tHalf);
+          ctx.save();
+          ctx.strokeStyle = "#d97706";
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath(); ctx.moveTo(hx, padT); ctx.lineTo(hx, padT + ph); ctx.stroke();
+          ctx.restore();
+          ctx.fillStyle = "#92400e";
+          ctx.font = '700 10px "Segoe UI", Arial, sans-serif';
+          ctx.textAlign = "left";
+          ctx.textBaseline = "top";
+          ctx.fillText("t₁/₂ = " + fmtUA(tHalf, tHalf < 10 ? 2 : 1) + " с", clamp(hx + 4, padL + 4, padL + pw - 90), padT + 5);
+        }
+
+        const drawFrac = IS_REVIEW ? 1.0 : state.frac;
+        const drawMaxIdx = Math.max(1, Math.floor(drawFrac * (times.length - 1)));
+
+        // [Реагент](t) — синя.
+        ctx.strokeStyle = "#2563eb";
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        for (let i = 0; i <= drawMaxIdx; i += 1) {
+          const xx = xOf(times[i]);
+          const yy = yOf(rArr[i]);
+          if (i === 0) ctx.moveTo(xx, yy); else ctx.lineTo(xx, yy);
+        }
+        ctx.stroke();
+
+        // [Продукт](t) — зелена.
+        ctx.strokeStyle = "#10b981";
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        for (let i = 0; i <= drawMaxIdx; i += 1) {
+          const xx = xOf(times[i]);
+          const yy = yOf(pArr[i]);
+          if (i === 0) ctx.moveTo(xx, yy); else ctx.lineTo(xx, yy);
+        }
+        ctx.stroke();
+
+        // Поточні маркери.
+        ctx.fillStyle = "#2563eb";
+        ctx.beginPath(); ctx.arc(xOf(cur.t), yOf(cur.r), 4.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#10b981";
+        ctx.beginPath(); ctx.arc(xOf(cur.t), yOf(cur.p), 4.5, 0, Math.PI * 2); ctx.fill();
+
+        // Підписи.
+        ctx.fillStyle = "#123b6d";
+        ctx.font = '700 11.5px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.fillText("Кінетичні криві: [Реагент](t) та [Продукт](t), моль/л", padL, 7);
+
+        ctx.fillStyle = "#334e68";
+        ctx.font = '600 10.5px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = "center";
+        ctx.textBaseline = "bottom";
+        ctx.fillText("Час t, с", padL + pw / 2, h - 5);
+      }
+
+      let lastTs = 0;
+      function frame(ts) {
+        if (lastTs === 0) lastTs = ts;
+        const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
+        lastTs = ts;
+
+        const cur = step(dt);
+        drawChamber();
+        drawEnergyProfile();
+        drawConcChart(cur);
+        window.requestAnimationFrame(frame);
+      }
+
+      window.requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>

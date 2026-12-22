@@ -1,0 +1,1359 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ChemBench — Газові закони (інтерактивна симуляція)</title>
+  <script id="gas-laws-data-slot">
+    window.GAS_LAWS_DATA = window.GAS_LAWS_DATA || null;
+  </script>
+  <style>
+    :root {
+      --bg: #eef3f9;
+      --surface: #ffffff;
+      --surface-soft: #f5f8fc;
+      --border: #cfdbe8;
+      --text: #142235;
+      --muted: #4b617b;
+      --primary: #1456a0;
+      --primary-soft: #e6f0fc;
+      --accent: #c2410c;
+      --ok: #137a43;
+      --danger: #b91c1c;
+      --shadow: 0 4px 18px rgba(20, 34, 53, 0.08);
+      --font-sans: "Segoe UI", Arial, sans-serif;
+      --font-mono: "Consolas", "Courier New", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      overflow-x: hidden;
+    }
+
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 8px 10px 10px;
+      width: 100%;
+      height: 100vh;
+      min-height: 540px;
+      max-height: 680px;
+      max-width: 1920px;
+      margin: 0 auto;
+    }
+
+    .workspace-grid {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: minmax(380px, 1.02fr) minmax(380px, 0.98fr);
+      gap: 12px;
+    }
+
+    .panel-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 14px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface-soft);
+      flex: 0 0 auto;
+      flex-wrap: wrap;
+    }
+
+    .panel-title {
+      font-size: 13.5px;
+      font-weight: 700;
+      color: #123b6d;
+      white-space: nowrap;
+    }
+
+    .chip {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #1e4268;
+      background: #e6f0fc;
+      border: 1px solid #c6dbf4;
+      padding: 2px 10px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .chip.hidden-chip {
+      background: #fef3c7;
+      border-color: #f59e0b;
+      color: #92400e;
+    }
+
+    .canvas-wrap {
+      position: relative;
+      flex: 1 1 auto;
+      min-height: 360px;
+      width: 100%;
+    }
+
+    .canvas-wrap canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .is-hidden {
+      display: none !important;
+    }
+
+    .blind-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: linear-gradient(160deg, #f4f8fc 0%, #e7f0fa 100%);
+      z-index: 4;
+    }
+
+    .blind-card {
+      max-width: 420px;
+      width: 100%;
+      background: #ffffff;
+      border: 1.5px solid #bfd2e6;
+      border-radius: 16px;
+      box-shadow: 0 10px 26px rgba(18, 59, 109, 0.10);
+      padding: 22px 24px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .blind-icon {
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      background: #e6f0fc;
+      border: 1px solid #c4daf4;
+      color: #1456a0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      font-weight: 800;
+    }
+
+    .blind-card h3 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 800;
+      color: #123b6d;
+    }
+
+    .blind-card p {
+      margin: 0;
+      font-size: 14px;
+      line-height: 1.48;
+      color: #334e68;
+      font-weight: 500;
+    }
+
+    .blind-badge {
+      font-family: var(--font-mono);
+      font-size: 14px;
+      font-weight: 700;
+      background: #102033;
+      color: #e2eeff;
+      border-radius: 8px;
+      padding: 6px 14px;
+    }
+
+    .review-bar {
+      flex: 0 0 auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+      padding: 7px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .btn-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    button.ctrl-btn {
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 700;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #f8fafd;
+      color: var(--text);
+      cursor: pointer;
+      transition: background 0.14s, border-color 0.14s, color 0.14s;
+      white-space: nowrap;
+    }
+
+    button.ctrl-btn:hover {
+      background: #ebf3fc;
+      border-color: #7ea5cf;
+    }
+
+    button.ctrl-btn.primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #ffffff;
+    }
+
+    button.ctrl-btn.primary:hover {
+      background: #0f4482;
+    }
+
+    .status-note {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .telemetry-strip {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+      flex-wrap: wrap;
+    }
+
+    .tel-item {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 5px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .tel-val {
+      font-family: var(--font-mono);
+      font-size: 14px;
+      font-weight: 700;
+      color: #102a43;
+      background: #f1f6fc;
+      border: 1px solid #d5e2f0;
+      border-radius: 6px;
+      padding: 1px 7px;
+    }
+
+    .tel-val.unknown {
+      background: #fef3c7;
+      border-color: #f59e0b;
+      color: #92400e;
+    }
+
+    @media (max-width: 860px) {
+      .app-shell {
+        height: auto;
+        max-height: none;
+      }
+      .workspace-grid {
+        grid-template-columns: 1fr;
+      }
+      .canvas-wrap {
+        min-height: 360px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <div class="workspace-grid">
+      <section class="panel-card" aria-label="Лабораторний циліндр із поршнем">
+        <div class="panel-header">
+          <span class="panel-title" id="labTitle">Лабораторний циліндр · Ідеальний газ</span>
+          <span class="chip" id="lawChip">T = const</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="labCanvas" aria-label="Інтерактивний циліндр із рухомим поршнем та молекулами газу"></canvas>
+        </div>
+      </section>
+
+      <section class="panel-card" aria-label="Синхронний графік газового процесу">
+        <div class="panel-header">
+          <span class="panel-title" id="chartTitle">Графік процесу (P–V)</span>
+          <span class="chip" id="chartChip">Закон Бойля–Маріотта</span>
+        </div>
+        <div class="canvas-wrap">
+          <canvas id="chartCanvas" aria-label="Графік залежності параметрів ідеального газу"></canvas>
+          <div class="blind-overlay is-hidden" id="blindOverlay" role="status">
+            <div class="blind-card">
+              <div class="blind-icon" aria-hidden="true">?</div>
+              <h3 id="blindTitle">Графік приховано</h3>
+              <p id="blindDesc">У режимі задачі графік приховано до перевірки. Увімкніть перемикач над панеллю, щоб відобразити координатні осі або повернутися до розбору.</p>
+              <div class="blind-badge" id="blindBadge">Стан (1) зафіксовано</div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div class="telemetry-strip" aria-label="Поточні параметри стану газу">
+      <span class="tel-item">P = <span class="tel-val" id="telP">100,0 кПа</span></span>
+      <span class="tel-item">V = <span class="tel-val" id="telV">24,8 л</span></span>
+      <span class="tel-item">t = <span class="tel-val" id="telTc">25,0 °C</span></span>
+      <span class="tel-item">T = <span class="tel-val" id="telTk">298,2 К</span></span>
+      <span class="tel-item">v сер. ∝ √T: <span class="tel-val" id="telSpeed">1,00×</span></span>
+    </div>
+
+    <div class="review-bar is-hidden" id="reviewBar" aria-label="Керування анімацією переходу">
+      <div class="btn-group">
+        <button type="button" class="ctrl-btn primary" id="btnReplay">▶ Повторити перехід (1 → 2)</button>
+        <button type="button" class="ctrl-btn" id="btnState1">Стан (1)</button>
+        <button type="button" class="ctrl-btn" id="btnState2">Стан (2)</button>
+      </div>
+      <span class="status-note" id="reviewNote">Анімація підтверджує перехід між початковим і кінцевим станами.</span>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      function fmtUA(value, digits) {
+        const d = typeof digits === "number" ? digits : 1;
+        return Number(value).toFixed(d).replace(".", ",");
+      }
+
+      function clamp(val, min, max) {
+        return Math.max(min, Math.min(max, val));
+      }
+
+      function lerp(a, b, t) {
+        return a + (b - a) * t;
+      }
+
+      function easeInOutCubic(t) {
+        return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      }
+
+      // Автономний демо-набір для відкриття файлу напряму в браузері.
+      function buildDemoData() {
+        const r = 8.314462618;
+        const n = 1.0;
+        const tk = 298.15;
+        const vMin = 5.0;
+        const vMax = 50.0;
+        const xVals = [];
+        const yVals = [];
+        for (let i = 0; i < 80; i += 1) {
+          const v = lerp(vMin, vMax, i / 79);
+          xVals.push(Number(v.toFixed(3)));
+          yVals.push(Number(((n * r * tk) / v).toFixed(3)));
+        }
+        const v1 = 24.0;
+        const p1 = (n * r * tk) / v1;
+        return {
+          mode: "demo",
+          show_chart: true,
+          process: {
+            id: "isothermal",
+            title_uk: "Ізотермічний процес (T = const)",
+            short_title_uk: "Ізотермічний",
+            law_name_uk: "Закон Бойля–Маріотта",
+            constant_param_uk: "T = const",
+            chart_type: "PV",
+            x_label_uk: "Об'єм V, л",
+            y_label_uk: "Тиск P, кПа",
+            x_unit_uk: "л",
+            y_unit_uk: "кПа",
+          },
+          n_mol: n,
+          state1: {
+            pressure_kpa: Number(p1.toFixed(2)),
+            volume_l: v1,
+            temp_k: tk,
+            temp_c: 25.0,
+            rel_molecular_speed: 1.0,
+          },
+          state2: null,
+          target_param: null,
+          target_symbol_uk: null,
+          target_unit_uk: null,
+          student_answer: null,
+          curve: {
+            x: xVals,
+            y: yVals,
+            x_min: vMin,
+            x_max: vMax,
+            y_min: 0.0,
+            y_max: 540.0,
+          },
+        };
+      }
+
+      function normalizeData(raw) {
+        const src = (raw && raw.process && raw.state1) ? raw : buildDemoData();
+        const modeRaw = String(src.mode || "demo");
+        const mode = (modeRaw === "task_blind" || modeRaw === "task_review") ? modeRaw : "demo";
+        const showChart = (src.show_chart !== undefined && src.show_chart !== null)
+          ? Boolean(src.show_chart)
+          : (mode !== "task_blind");
+
+        const s1 = src.state1;
+        const s2 = src.state2 || s1;
+        const proc = src.process;
+        const curve = src.curve || { x: [], y: [], x_min: 0, x_max: 50, y_min: 0, y_max: 400 };
+        const xMin = Number(curve.x_min !== undefined ? curve.x_min : 0);
+        const xMax = Math.max(xMin + 1, Number(curve.x_max !== undefined ? curve.x_max : 50));
+        const yMin = Number(curve.y_min !== undefined ? curve.y_min : 0);
+        const yMax = Math.max(yMin + 1, Number(curve.y_max !== undefined ? curve.y_max : 400));
+
+        return {
+          mode: mode,
+          showChart: mode === "demo" ? true : showChart,
+          process: proc,
+          nMol: Number(src.n_mol || 1.0),
+          state1: {
+            p: Number(s1.pressure_kpa),
+            v: Number(s1.volume_l),
+            tk: Number(s1.temp_k),
+            tc: Number(s1.temp_c),
+            spd: Number(s1.rel_molecular_speed || Math.sqrt(Number(s1.temp_k) / 298.15)),
+          },
+          state2: {
+            p: Number(s2.pressure_kpa),
+            v: Number(s2.volume_l),
+            tk: Number(s2.temp_k),
+            tc: Number(s2.temp_c),
+            spd: Number(s2.rel_molecular_speed || Math.sqrt(Number(s2.temp_k) / 298.15)),
+          },
+          targetParam: src.target_param || null,
+          targetSymbol: src.target_symbol_uk || null,
+          targetUnit: src.target_unit_uk || null,
+          studentAnswer: (src.student_answer !== undefined && src.student_answer !== null && Number.isFinite(Number(src.student_answer)))
+            ? Number(src.student_answer)
+            : null,
+          curve: {
+            x: Array.isArray(curve.x) ? curve.x.map(Number) : [],
+            y: Array.isArray(curve.y) ? curve.y.map(Number) : [],
+            xMin: xMin,
+            xMax: xMax,
+            yMin: yMin,
+            yMax: yMax,
+          },
+        };
+      }
+
+      const DATA = normalizeData(window.GAS_LAWS_DATA);
+      const IS_BLIND = DATA.mode === "task_blind";
+      const IS_REVIEW = DATA.mode === "task_review";
+      const SHOW_CHART = DATA.showChart;
+
+      // DOM елементи.
+      const labCanvas = document.getElementById("labCanvas");
+      const labCtx = labCanvas.getContext("2d");
+      const chartCanvas = document.getElementById("chartCanvas");
+      const chartCtx = chartCanvas.getContext("2d");
+
+      const labTitle = document.getElementById("labTitle");
+      const lawChip = document.getElementById("lawChip");
+      const chartTitle = document.getElementById("chartTitle");
+      const chartChip = document.getElementById("chartChip");
+      const blindOverlay = document.getElementById("blindOverlay");
+      const blindTitle = document.getElementById("blindTitle");
+      const blindDesc = document.getElementById("blindDesc");
+      const blindBadge = document.getElementById("blindBadge");
+      const reviewBar = document.getElementById("reviewBar");
+      const btnReplay = document.getElementById("btnReplay");
+      const btnState1 = document.getElementById("btnState1");
+      const btnState2 = document.getElementById("btnState2");
+
+      const telP = document.getElementById("telP");
+      const telV = document.getElementById("telV");
+      const telTc = document.getElementById("telTc");
+      const telTk = document.getElementById("telTk");
+      const telSpeed = document.getElementById("telSpeed");
+
+      labTitle.textContent = "Лабораторний циліндр · n = " + fmtUA(DATA.nMol, 2) + " моль";
+      const chartTypeLabel = DATA.process.chart_type === "PV" ? "P–V" : (DATA.process.chart_type === "VT" ? "V–T" : "P–T");
+      if (IS_BLIND) {
+        lawChip.textContent = "Режим задачі · стан (1)";
+        lawChip.classList.add("hidden-chip");
+        chartTitle.textContent = "Графік процесу";
+        chartChip.textContent = "Приховано";
+        chartChip.classList.add("hidden-chip");
+      } else {
+        lawChip.textContent = DATA.process.constant_param_uk;
+        chartTitle.textContent = "Графік процесу (" + chartTypeLabel + ")";
+        chartChip.textContent = DATA.process.law_name_uk;
+      }
+
+      if (!SHOW_CHART) {
+        chartCanvas.classList.add("is-hidden");
+        blindOverlay.classList.remove("is-hidden");
+        if (IS_REVIEW) {
+          blindTitle.textContent = "Графік приховано викладачем";
+          blindDesc.textContent =
+            "Увімкніть перемикач над панеллю, щоб повернутися до графіка з переходом (1 → 2).";
+          blindBadge.textContent = "Перехід 1 → 2 завершено";
+        } else {
+          blindTitle.textContent = "Режим задачі";
+          blindDesc.textContent =
+            "Графік приховано до перевірки, щоб він не слугував підказкою. Увімкніть перемикач над панеллю, якщо потрібно показати координатні осі.";
+          blindBadge.textContent = "Невідомо: " + (DATA.targetSymbol || "?") + " = ? " + (DATA.targetUnit || "");
+        }
+      }
+
+      if (IS_REVIEW) {
+        reviewBar.classList.remove("is-hidden");
+      }
+
+      // Стан анімації переходу (1 → 2).
+      const anim = {
+        progress: IS_REVIEW ? 0.0 : 0.0,
+        playing: IS_REVIEW,
+        durationSec: 1.85,
+        time: 0.0,
+      };
+
+      function getCurrentState() {
+        const t = IS_REVIEW ? easeInOutCubic(clamp(anim.progress, 0, 1)) : 0.0;
+        const p = lerp(DATA.state1.p, DATA.state2.p, t);
+        const v = lerp(DATA.state1.v, DATA.state2.v, t);
+        const tk = lerp(DATA.state1.tk, DATA.state2.tk, t);
+        return {
+          p: p,
+          v: v,
+          tk: tk,
+          tc: tk - 273.15,
+          spd: Math.sqrt(Math.max(1, tk) / 298.15),
+          tNorm: t,
+        };
+      }
+
+      btnReplay.addEventListener("click", function () {
+        anim.progress = 0.0;
+        anim.playing = true;
+      });
+      btnState1.addEventListener("click", function () {
+        anim.progress = 0.0;
+        anim.playing = false;
+      });
+      btnState2.addEventListener("click", function () {
+        anim.progress = 1.0;
+        anim.playing = false;
+      });
+
+      // Розміри HiDPI Canvas.
+      const labSize = { w: 540, h: 460 };
+      const chartSize = { w: 540, h: 460 };
+
+      function syncCanvasSize(canvas, ctx, target) {
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+        const bw = Math.round(rect.width * dpr);
+        const bh = Math.round(rect.height * dpr);
+        if (canvas.width !== bw || canvas.height !== bh) {
+          canvas.width = bw;
+          canvas.height = bh;
+        }
+        target.w = rect.width;
+        target.h = rect.height;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      function refreshSizes() {
+        syncCanvasSize(labCanvas, labCtx, labSize);
+        syncCanvasSize(chartCanvas, chartCtx, chartSize);
+      }
+
+      if (typeof ResizeObserver !== "undefined") {
+        const ro = new ResizeObserver(refreshSizes);
+        ro.observe(labCanvas.parentElement);
+        ro.observe(chartCanvas.parentElement);
+      }
+      window.addEventListener("resize", refreshSizes);
+      refreshSizes();
+
+      // Генерація 52 частинок ідеального газу в нормованих координатах [0..1]×[0..1].
+      const PARTICLE_COUNT = 52;
+      const particles = [];
+      for (let i = 0; i < PARTICLE_COUNT; i += 1) {
+        const angle = (i * 2.3999632) + Math.random() * 0.4;
+        const speedMag = 0.65 + Math.random() * 0.7;
+        particles.push({
+          x: 0.08 + Math.random() * 0.84,
+          y: 0.08 + Math.random() * 0.84,
+          vx: Math.cos(angle) * speedMag,
+          vy: Math.sin(angle) * speedMag,
+          r: 3.1 + (i % 3) * 0.45,
+        });
+      }
+
+      function tempToRgb(tempK) {
+        const k = clamp((tempK - 220) / 320, 0, 1);
+        const r = Math.round(lerp(42, 234, k));
+        const g = Math.round(lerp(132, 74, Math.abs(k - 0.5) * 1.4) + lerp(32, -8, k));
+        const b = Math.round(lerp(236, 48, k));
+        return "rgb(" + r + ", " + clamp(g, 40, 210) + ", " + b + ")";
+      }
+
+      function stepParticles(dt, speedFactor) {
+        const baseStep = dt * 0.42 * clamp(speedFactor, 0.35, 2.2);
+        for (let i = 0; i < particles.length; i += 1) {
+          const p = particles[i];
+          p.x += p.vx * baseStep;
+          p.y += p.vy * baseStep;
+          if (p.x < 0.04) {
+            p.x = 0.04;
+            p.vx = Math.abs(p.vx);
+          } else if (p.x > 0.96) {
+            p.x = 0.96;
+            p.vx = -Math.abs(p.vx);
+          }
+          if (p.y < 0.05) {
+            p.y = 0.05;
+            p.vy = Math.abs(p.vy);
+          } else if (p.y > 0.95) {
+            p.y = 0.95;
+            p.vy = -Math.abs(p.vy);
+          }
+        }
+      }
+
+      function updateTelemetry(s) {
+        telP.textContent = fmtUA(s.p, 1) + " кПа";
+        telV.textContent = fmtUA(s.v, 1) + " л";
+        telTc.textContent = fmtUA(s.tc, 1) + " °C";
+        telTk.textContent = fmtUA(s.tk, 1) + " К";
+        telSpeed.textContent = fmtUA(s.spd, 2) + "×";
+
+        telP.classList.remove("unknown");
+        telV.classList.remove("unknown");
+        telTc.classList.remove("unknown");
+        telTk.classList.remove("unknown");
+
+        if (IS_BLIND) {
+          if (DATA.targetParam === "P2") {
+            telP.textContent = "P₁ = " + fmtUA(s.p, 1) + " кПа · P₂ = ?";
+            telP.classList.add("unknown");
+          } else if (DATA.targetParam === "V2") {
+            telV.textContent = "V₁ = " + fmtUA(s.v, 1) + " л · V₂ = ?";
+            telV.classList.add("unknown");
+          } else if (DATA.targetParam === "T2_K") {
+            telTk.textContent = "T₁ = " + fmtUA(s.tk, 1) + " К · T₂ = ?";
+            telTk.classList.add("unknown");
+          } else if (DATA.targetParam === "t2_C") {
+            telTc.textContent = "t₁ = " + fmtUA(s.tc, 1) + " °C · t₂ = ?";
+            telTc.classList.add("unknown");
+          }
+        }
+      }
+
+      /* ---------------------------------------------------------------
+         Рендер лівої панелі — лабораторний циліндр із поршнем
+      --------------------------------------------------------------- */
+      function drawLabScene(s) {
+        const ctx = labCtx;
+        const w = labSize.w;
+        const h = labSize.h;
+        ctx.clearRect(0, 0, w, h);
+
+        const bg = ctx.createLinearGradient(0, 0, 0, h);
+        bg.addColorStop(0, "#f7faff");
+        bg.addColorStop(0.8, "#ebf2fa");
+        bg.addColorStop(1, "#dee8f3");
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, w, h);
+
+        const tableY = h - 18;
+        ctx.fillStyle = "#cfdbe8";
+        ctx.fillRect(0, tableY, w, h - tableY);
+        ctx.strokeStyle = "#aec0d4";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(0, tableY);
+        ctx.lineTo(w, tableY);
+        ctx.stroke();
+
+        // Геометрія циліндра.
+        const maxVolScale = 50.0;
+        const cylW = clamp(w * 0.34, 132, 188);
+        const cylX = clamp(w * 0.42 - cylW / 2, 54, w * 0.5 - cylW / 2);
+        const heaterH = 56;
+        const cylBottomY = tableY - heaterH - 6;
+        const cylTopY = Math.max(78, h * 0.175);
+        const cylH = Math.max(170, cylBottomY - cylTopY);
+
+        const vFrac = clamp(s.v / maxVolScale, 0.07, 1.0);
+        const innerBottomY = cylBottomY - 6;
+        const innerTopY = cylTopY + 18;
+        const innerH = innerBottomY - innerTopY;
+        const pistonBottomY = innerBottomY - vFrac * innerH;
+        const pistonH = 18;
+        const pistonTopY = pistonBottomY - pistonH;
+
+        // 1. Тепловий блок під циліндром (пальник / крижана баня / термостат).
+        drawThermalBase(ctx, cylX, cylBottomY, cylW, heaterH, s);
+
+        // 2. Внутрішня камера газу з легким температурним відтінком.
+        const tNorm = clamp((s.tk - 220) / 320, 0, 1);
+        const chamberGrad = ctx.createLinearGradient(0, pistonBottomY, 0, innerBottomY);
+        chamberGrad.addColorStop(0, "rgba(" + Math.round(lerp(185, 255, tNorm)) + "," + Math.round(lerp(220, 218, tNorm)) + "," + Math.round(lerp(252, 198, tNorm)) + ",0.55)");
+        chamberGrad.addColorStop(1, "rgba(" + Math.round(lerp(160, 250, tNorm)) + "," + Math.round(lerp(205, 196, tNorm)) + "," + Math.round(lerp(245, 175, tNorm)) + ",0.72)");
+        ctx.fillStyle = chamberGrad;
+        ctx.fillRect(cylX + 4, pistonBottomY, cylW - 8, innerBottomY - pistonBottomY);
+
+        // 3. Молекули ідеального газу.
+        const molColor = tempToRgb(s.tk);
+        const padX = cylX + 8;
+        const spanX = Math.max(20, cylW - 16);
+        const padY = pistonBottomY + 5;
+        const spanY = Math.max(12, innerBottomY - pistonBottomY - 10);
+        for (let i = 0; i < particles.length; i += 1) {
+          const p = particles[i];
+          const px = padX + p.x * spanX;
+          const py = padY + p.y * spanY;
+          ctx.fillStyle = molColor;
+          ctx.beginPath();
+          ctx.arc(px, py, p.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "rgba(255,255,255,0.6)";
+          ctx.beginPath();
+          ctx.arc(px - p.r * 0.3, py - p.r * 0.3, p.r * 0.32, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 4. Рухомий поршень, шток, гирьки або фіксатори (ізохорний режим).
+        const pGrad = ctx.createLinearGradient(cylX, pistonTopY, cylX + cylW, pistonTopY);
+        pGrad.addColorStop(0, "#64748b");
+        pGrad.addColorStop(0.28, "#cbd5e1");
+        pGrad.addColorStop(0.72, "#94a3b8");
+        pGrad.addColorStop(1, "#475569");
+        ctx.fillStyle = pGrad;
+        ctx.strokeStyle = "#1e293b";
+        ctx.lineWidth = 1.6;
+        ctx.fillRect(cylX + 3, pistonTopY, cylW - 6, pistonH);
+        ctx.strokeRect(cylX + 3, pistonTopY, cylW - 6, pistonH);
+
+        // Гумові ущільнювачі поршня.
+        ctx.fillStyle = "#0f172a";
+        ctx.fillRect(cylX + 3, pistonTopY + 3, 5, pistonH - 6);
+        ctx.fillRect(cylX + cylW - 8, pistonTopY + 3, 5, pistonH - 6);
+
+        // Шток і майданчик.
+        const rodX = cylX + cylW / 2;
+        const plateY = pistonTopY - 22;
+        ctx.fillStyle = "#94a3b8";
+        ctx.strokeStyle = "#334155";
+        ctx.lineWidth = 1.2;
+        ctx.fillRect(rodX - 5, plateY, 10, pistonTopY - plateY);
+        ctx.strokeRect(rodX - 5, plateY, 10, pistonTopY - plateY);
+
+        const plateW = cylW * 0.56;
+        ctx.fillStyle = "#475569";
+        ctx.beginPath();
+        ctx.roundRect(rodX - plateW / 2, plateY - 6, plateW, 7, 3);
+        ctx.fill();
+
+        const isIsochoric = DATA.process.id === "isochoric" && !IS_BLIND;
+        if (isIsochoric) {
+          // Механічні фіксатори поршня (V = const) — без накладання на блок вантажу.
+          ctx.fillStyle = "#b45309";
+          ctx.strokeStyle = "#78350f";
+          ctx.lineWidth = 1.3;
+          ctx.fillRect(cylX - 10, pistonTopY + 2, 16, 12);
+          ctx.strokeRect(cylX - 10, pistonTopY + 2, 16, 12);
+          ctx.fillRect(cylX + cylW - 6, pistonTopY + 2, 16, 12);
+          ctx.strokeRect(cylX + cylW - 6, pistonTopY + 2, 16, 12);
+          ctx.fillStyle = "#92400e";
+          ctx.font = '700 10.5px "Segoe UI", Arial, sans-serif';
+          ctx.textAlign = "center";
+          ctx.fillText("Фіксатор (V = const)", rodX, plateY - 14);
+        } else {
+          // Один акуратний металевий блок (гиря) по центру майданчика поршня.
+          // Розмір стримано масштабується залежно від тиску P для наочності навантаження.
+          const pRatio = clamp((s.p - 50) / 250, 0, 1);
+          const blockW = Math.round(lerp(38, 56, pRatio));
+          const blockH = Math.round(lerp(22, 32, pRatio));
+          const bx = rodX - blockW / 2;
+          const by = plateY - 6 - blockH;
+
+          // Ручка-вушко зверху блока.
+          ctx.strokeStyle = "#334155";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(rodX, by + 2, 9, Math.PI, 0, false);
+          ctx.stroke();
+
+          // Металевий корпус блока.
+          const wg = ctx.createLinearGradient(bx, by, bx + blockW, by);
+          wg.addColorStop(0, "#334155");
+          wg.addColorStop(0.32, "#64748b");
+          wg.addColorStop(0.68, "#475569");
+          wg.addColorStop(1, "#1e293b");
+          ctx.fillStyle = wg;
+          ctx.strokeStyle = "#0f172a";
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.roundRect(bx, by, blockW, blockH, 5);
+          ctx.fill();
+          ctx.stroke();
+
+          // Чіткий напис «кг» по центру.
+          ctx.fillStyle = "#f8fafc";
+          ctx.font = '700 12px "Segoe UI", Arial, sans-serif';
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("кг", rodX, by + blockH / 2 + 0.5);
+          ctx.textBaseline = "alphabetic";
+        }
+
+        // 5. Скляні стінки циліндра та шкала об'єму (0–50 л).
+        ctx.strokeStyle = "#486581";
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(cylX, cylTopY);
+        ctx.lineTo(cylX, cylBottomY);
+        ctx.lineTo(cylX + cylW, cylBottomY);
+        ctx.lineTo(cylX + cylW, cylTopY);
+        ctx.stroke();
+
+        // Скляний відблиск.
+        ctx.fillStyle = "rgba(255,255,255,0.28)";
+        ctx.fillRect(cylX + 7, cylTopY + 4, 9, cylH - 12);
+
+        // Шкала об'єму ліворуч.
+        ctx.strokeStyle = "#1e3a5f";
+        ctx.fillStyle = "#1e3a5f";
+        ctx.font = '700 10px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
+        for (let vol = 0; vol <= 50; vol += 5) {
+          const yy = innerBottomY - (vol / maxVolScale) * innerH;
+          const isMajor = vol % 10 === 0;
+          ctx.lineWidth = isMajor ? 1.5 : 0.9;
+          ctx.beginPath();
+          ctx.moveTo(cylX, yy);
+          ctx.lineTo(cylX + (isMajor ? 10 : 6), yy);
+          ctx.stroke();
+          if (isMajor) {
+            ctx.fillText(String(vol), cylX - 6, yy);
+          }
+        }
+        ctx.font = '700 9.5px "Segoe UI", Arial, sans-serif';
+        ctx.fillText("V, л", cylX - 6, innerTopY - 12);
+
+        // Маркер об'єму на правому краї поршня.
+        ctx.fillStyle = "#1456a0";
+        ctx.font = '700 11px "Consolas", "Courier New", monospace';
+        ctx.textAlign = "left";
+        const vTag = (IS_BLIND && DATA.targetParam === "V2")
+          ? "V₁ = " + fmtUA(s.v, 1) + " л"
+          : fmtUA(s.v, 1) + " л";
+        ctx.fillText(vTag, cylX + cylW + 8, pistonBottomY);
+
+        // 6. Стрілочно-цифровий манометр праворуч зверху.
+        const gaugeR = clamp(Math.min(w * 0.095, h * 0.115), 36, 52);
+        const gaugeX = clamp(cylX + cylW + gaugeR + 36, cylX + cylW + gaugeR + 24, w - gaugeR - 14);
+        const gaugeY = clamp(cylTopY + gaugeR + 22, gaugeR + 24, cylBottomY - 150);
+
+        // Трубка від циліндра до манометра.
+        ctx.strokeStyle = "#475569";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(cylX + cylW, innerBottomY - 22);
+        ctx.lineTo(gaugeX - gaugeR * 0.65, innerBottomY - 22);
+        ctx.lineTo(gaugeX - gaugeR * 0.65, gaugeY + gaugeR - 2);
+        ctx.stroke();
+        drawManometer(ctx, gaugeX, gaugeY, gaugeR, s.p);
+
+        // 7. Рідинний термометр праворуч знизу.
+        const thermX = gaugeX;
+        const thermTopY = gaugeY + gaugeR + 34;
+        const thermBotY = cylBottomY - 18;
+        if (thermBotY - thermTopY >= 64) {
+          drawThermometer(ctx, thermX, thermTopY, thermBotY, s.tc, s.tk);
+        }
+
+        // Позначка поточного стану вгорі зліва.
+        if (IS_BLIND || IS_REVIEW) {
+          const badgeTxt = IS_BLIND
+            ? "Стан (1) · невідомо " + (DATA.targetSymbol || "?") + " = ?"
+            : (anim.progress < 0.05 ? "Стан (1)" : (anim.progress > 0.95 ? "Стан (2)" : "Перехід 1 → 2"));
+          ctx.fillStyle = IS_BLIND ? "#fef3c7" : "#e6f0fc";
+          ctx.strokeStyle = IS_BLIND ? "#f59e0b" : "#93c5fd";
+          ctx.lineWidth = 1.2;
+          ctx.font = '700 11px "Segoe UI", Arial, sans-serif';
+          const tw = ctx.measureText(badgeTxt).width + 18;
+          ctx.beginPath();
+          ctx.roundRect(12, 12, tw, 24, 999);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = IS_BLIND ? "#92400e" : "#123b6d";
+          ctx.textAlign = "left";
+          ctx.textBaseline = "middle";
+          ctx.fillText(badgeTxt, 21, 24);
+        }
+      }
+
+      function drawThermalBase(ctx, x, y, w, h, s) {
+        // Підставка під циліндр.
+        ctx.fillStyle = "#334155";
+        ctx.beginPath();
+        ctx.roundRect(x - 8, y, w + 16, 10, 3);
+        ctx.fill();
+
+        const heaterMode = s.tc > 35 ? "heat" : (s.tc < 16 ? "cool" : "neutral");
+        const boxX = x + 4;
+        const boxY = y + 12;
+        const boxW = w - 8;
+        const boxH = h - 12;
+
+        if (heaterMode === "heat") {
+          ctx.fillStyle = "#3f2618";
+          ctx.beginPath();
+          ctx.roundRect(boxX, boxY + boxH * 0.45, boxW, boxH * 0.55, 6);
+          ctx.fill();
+
+          // Анімовані язики полум'я пальника.
+          const intensity = clamp((s.tc - 35) / 170, 0.35, 1.0);
+          const count = 5;
+          for (let i = 0; i < count; i += 1) {
+            const fx = boxX + (i + 1) * (boxW / (count + 1));
+            const wob = Math.sin(anim.time * 12 + i * 1.7) * 3.5;
+            const fh = (12 + 12 * intensity) + Math.sin(anim.time * 16 + i) * 2.5;
+            const fg = ctx.createRadialGradient(fx, boxY + boxH * 0.48, 1, fx, boxY + boxH * 0.35, fh);
+            fg.addColorStop(0, "rgba(255, 244, 150, 0.96)");
+            fg.addColorStop(0.55, "rgba(249, 115, 22, 0.88)");
+            fg.addColorStop(1, "rgba(220, 38, 38, 0)");
+            ctx.fillStyle = fg;
+            ctx.beginPath();
+            ctx.moveTo(fx - 9, boxY + boxH * 0.52);
+            ctx.quadraticCurveTo(fx - 5, boxY + boxH * 0.52 - fh * 0.6, fx + wob, boxY + boxH * 0.52 - fh);
+            ctx.quadraticCurveTo(fx + 5, boxY + boxH * 0.52 - fh * 0.6, fx + 9, boxY + boxH * 0.52);
+            ctx.closePath();
+            ctx.fill();
+          }
+          ctx.fillStyle = "#fed7aa";
+          ctx.font = '700 10px "Segoe UI", Arial, sans-serif';
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("🔥 НАГРІВАННЯ", boxX + boxW / 2, boxY + boxH * 0.74);
+        } else if (heaterMode === "cool") {
+          ctx.fillStyle = "#dbeafe";
+          ctx.strokeStyle = "#60a5fa";
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.roundRect(boxX, boxY, boxW, boxH, 7);
+          ctx.fill();
+          ctx.stroke();
+
+          // Кубики льоду.
+          for (let i = 0; i < 4; i += 1) {
+            const lx = boxX + 12 + i * ((boxW - 28) / 3);
+            ctx.fillStyle = "rgba(255,255,255,0.82)";
+            ctx.strokeStyle = "#93c5fd";
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.roundRect(lx - 8, boxY + 5, 16, 12, 3);
+            ctx.fill();
+            ctx.stroke();
+          }
+          ctx.fillStyle = "#1e40af";
+          ctx.font = '700 10px "Segoe UI", Arial, sans-serif';
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("❄ КРИЖАНА БАНЯ", boxX + boxW / 2, boxY + boxH * 0.72);
+        } else {
+          ctx.fillStyle = "#e2e8f0";
+          ctx.strokeStyle = "#94a3b8";
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.roundRect(boxX, boxY + 6, boxW, boxH - 6, 7);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = "#334155";
+          ctx.font = '700 10px "Segoe UI", Arial, sans-serif';
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("ТЕРМОСТАТ · " + fmtUA(s.tc, 0) + " °C", boxX + boxW / 2, boxY + boxH * 0.57);
+        }
+      }
+
+      function drawManometer(ctx, cx, cy, r, pressureKpa) {
+        const maxScale = Math.max(400, Math.ceil(Math.max(DATA.state1.p, DATA.state2.p, DATA.curve.yMax) / 100) * 100);
+        ctx.save();
+        ctx.fillStyle = "#ffffff";
+        ctx.strokeStyle = "#334155";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Шкала 0..maxScale (дуга 240°).
+        const startA = Math.PI * 0.8;
+        const endA = Math.PI * 2.2;
+        for (let i = 0; i <= 8; i += 1) {
+          const frac = i / 8;
+          const a = lerp(startA, endA, frac);
+          const inner = i % 2 === 0 ? r - 11 : r - 7;
+          ctx.strokeStyle = i >= 6 ? "#dc2626" : "#334155";
+          ctx.lineWidth = i % 2 === 0 ? 1.8 : 1.0;
+          ctx.beginPath();
+          ctx.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
+          ctx.lineTo(cx + Math.cos(a) * (r - 4), cy + Math.sin(a) * (r - 4));
+          ctx.stroke();
+        }
+
+        const pFrac = clamp(pressureKpa / maxScale, 0, 1);
+        const needleA = lerp(startA, endA, pFrac);
+        ctx.strokeStyle = "#dc2626";
+        ctx.lineWidth = 2.4;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + Math.cos(needleA) * (r - 13), cy + Math.sin(needleA) * (r - 13));
+        ctx.stroke();
+
+        ctx.fillStyle = "#1e293b";
+        ctx.beginPath();
+        ctx.arc(cx, cy, 4, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#102a43";
+        ctx.font = '700 10px "Consolas", "Courier New", monospace';
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(fmtUA(pressureKpa, 0), cx, cy + r * 0.45);
+        ctx.font = '700 8.5px "Segoe UI", Arial, sans-serif';
+        ctx.fillStyle = "#475569";
+        ctx.fillText("кПа", cx, cy + r * 0.72);
+        ctx.fillText("МАНОМЕТР", cx, cy - r - 10);
+        ctx.restore();
+      }
+
+      function drawThermometer(ctx, cx, topY, botY, tc, tk) {
+        const tubeW = 12;
+        const bulbR = 11;
+        const h = botY - topY;
+        const fillFrac = clamp((tc + 40) / 280, 0.08, 0.96);
+        const liqTopY = botY - bulbR - fillFrac * (h - bulbR - 8);
+        const col = tempToRgb(tk);
+
+        ctx.save();
+        ctx.fillStyle = "#f1f5f9";
+        ctx.strokeStyle = "#475569";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.roundRect(cx - tubeW / 2, topY, tubeW, h - bulbR + 2, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.roundRect(cx - tubeW / 2 + 2.5, liqTopY, tubeW - 5, botY - bulbR - liqTopY + 4, 3);
+        ctx.fill();
+
+        ctx.fillStyle = col;
+        ctx.strokeStyle = "#475569";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(cx, botY - bulbR / 2, bulbR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "#102a43";
+        ctx.font = '700 10px "Consolas", "Courier New", monospace';
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillText(fmtUA(tc, 1) + " °C", cx + 15, (topY + botY) / 2 - 8);
+        ctx.fillStyle = "#334e68";
+        ctx.fillText(fmtUA(tk, 1) + " К", cx + 15, (topY + botY) / 2 + 8);
+        ctx.restore();
+      }
+
+      /* ---------------------------------------------------------------
+         Рендер правої панелі — синхронний графік (P–V / V–T / P–T)
+      --------------------------------------------------------------- */
+      function drawChartScene(s) {
+        if (!SHOW_CHART) return;
+        const ctx = chartCtx;
+        const w = chartSize.w;
+        const h = chartSize.h;
+        ctx.clearRect(0, 0, w, h);
+
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, w, h);
+
+        const padL = 64;
+        const padR = 24;
+        const padT = 28;
+        const padB = 52;
+        const pw = Math.max(120, w - padL - padR);
+        const ph = Math.max(120, h - padT - padB);
+
+        const isLinearT = DATA.process.chart_type === "VT" || DATA.process.chart_type === "PT";
+        const xMinPlot = isLinearT ? 0 : DATA.curve.xMin;
+        const xMaxPlot = DATA.curve.xMax;
+        const yMinPlot = 0;
+        const yMaxPlot = DATA.curve.yMax;
+
+        function xOf(x) {
+          return padL + ((x - xMinPlot) / Math.max(1e-9, xMaxPlot - xMinPlot)) * pw;
+        }
+        function yOf(y) {
+          return padT + (1 - (y - yMinPlot) / Math.max(1e-9, yMaxPlot - yMinPlot)) * ph;
+        }
+
+        ctx.fillStyle = "#fbfdff";
+        ctx.fillRect(padL, padT, pw, ph);
+
+        // Сітка Y.
+        ctx.font = '600 11px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
+        const yTicks = 5;
+        for (let i = 0; i <= yTicks; i += 1) {
+          const val = lerp(yMinPlot, yMaxPlot, i / yTicks);
+          const yy = yOf(val);
+          ctx.strokeStyle = "#e6edf5";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(padL, yy);
+          ctx.lineTo(padL + pw, yy);
+          ctx.stroke();
+          ctx.fillStyle = "#354f6b";
+          ctx.fillText(fmtUA(val, val >= 100 ? 0 : 1), padL - 8, yy);
+        }
+
+        // Сітка X.
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        const xTicks = 5;
+        for (let i = 0; i <= xTicks; i += 1) {
+          const val = lerp(xMinPlot, xMaxPlot, i / xTicks);
+          const xx = xOf(val);
+          ctx.strokeStyle = "#e6edf5";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(xx, padT);
+          ctx.lineTo(xx, padT + ph);
+          ctx.stroke();
+          ctx.fillStyle = "#354f6b";
+          ctx.fillText(fmtUA(val, val >= 100 ? 0 : 1), xx, padT + ph + 8);
+        }
+
+        ctx.strokeStyle = "#6a839e";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(padL, padT, pw, ph);
+
+        function coordOf(st) {
+          if (DATA.process.chart_type === "PV") return { x: st.v, y: st.p };
+          if (DATA.process.chart_type === "VT") return { x: st.tk, y: st.v };
+          return { x: st.tk, y: st.p };
+        }
+
+        // Крива ізолінії (у task_blind не розкриваємо криву, лише осі + стан (1)).
+        if (!IS_BLIND && DATA.curve.x.length > 1) {
+          // Пунктирне продовження до абсолютного нуля (0 К) для V–T і P–T.
+          if (isLinearT) {
+            ctx.save();
+            ctx.strokeStyle = "rgba(20, 86, 160, 0.45)";
+            ctx.lineWidth = 1.8;
+            ctx.setLineDash([5, 5]);
+            ctx.beginPath();
+            ctx.moveTo(xOf(0), yOf(0));
+            ctx.lineTo(xOf(DATA.curve.x[0]), yOf(DATA.curve.y[0]));
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.restore();
+          }
+
+          ctx.save();
+          ctx.strokeStyle = "#1456a0";
+          ctx.lineWidth = 2.8;
+          ctx.lineJoin = "round";
+          ctx.beginPath();
+          for (let i = 0; i < DATA.curve.x.length; i += 1) {
+            const xx = xOf(DATA.curve.x[i]);
+            const yy = yOf(DATA.curve.y[i]);
+            if (i === 0) ctx.moveTo(xx, yy);
+            else ctx.lineTo(xx, yy);
+          }
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Точки станів.
+        if (IS_REVIEW) {
+          const c1 = coordOf(DATA.state1);
+          const c2 = coordOf(DATA.state2);
+          const cc = coordOf(s);
+          // Виділений відрізок переходу (1 → поточна).
+          ctx.strokeStyle = "#dc2626";
+          ctx.lineWidth = 3.2;
+          ctx.beginPath();
+          if (DATA.process.chart_type === "PV") {
+            const steps = 28;
+            for (let k = 0; k <= steps; k += 1) {
+              const tt = (k / steps) * s.tNorm;
+              const vv = lerp(DATA.state1.v, DATA.state2.v, tt);
+              const pp = (DATA.state1.p * DATA.state1.v) / vv;
+              if (k === 0) ctx.moveTo(xOf(vv), yOf(pp));
+              else ctx.lineTo(xOf(vv), yOf(pp));
+            }
+          } else {
+            ctx.moveTo(xOf(c1.x), yOf(c1.y));
+            ctx.lineTo(xOf(cc.x), yOf(cc.y));
+          }
+          ctx.stroke();
+
+          drawChartPoint(ctx, xOf(c1.x), yOf(c1.y), "#1456a0", "1", padL, padT, pw, ph);
+          drawChartPoint(ctx, xOf(c2.x), yOf(c2.y), "#137a43", "2", padL, padT, pw, ph);
+
+          // Рухомий маркер.
+          ctx.fillStyle = "rgba(220,38,38,0.22)";
+          ctx.beginPath();
+          ctx.arc(xOf(cc.x), yOf(cc.y), 10, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#dc2626";
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(xOf(cc.x), yOf(cc.y), 4.8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        } else {
+          const cc = coordOf(s);
+          const cx = xOf(cc.x);
+          const cy = yOf(cc.y);
+          ctx.save();
+          ctx.strokeStyle = "rgba(20, 86, 160, 0.45)";
+          ctx.lineWidth = 1.4;
+          ctx.setLineDash([5, 4]);
+          ctx.beginPath();
+          ctx.moveTo(cx, padT + ph);
+          ctx.lineTo(cx, cy);
+          ctx.lineTo(padL, cy);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+          drawChartPoint(ctx, cx, cy, "#dc2626", IS_BLIND ? "1" : "", padL, padT, pw, ph);
+        }
+
+        // Підписи осей.
+        ctx.fillStyle = "#142235";
+        ctx.font = '700 13px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = "center";
+        ctx.textBaseline = "bottom";
+        ctx.fillText(DATA.process.x_label_uk, padL + pw / 2, h - 8);
+
+        ctx.save();
+        ctx.translate(18, padT + ph / 2);
+        ctx.rotate(-Math.PI / 2);
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(DATA.process.y_label_uk, 0, 0);
+        ctx.restore();
+
+        // Підпис у куті графіка.
+        ctx.fillStyle = "#5f758e";
+        ctx.font = '600 11px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = "right";
+        ctx.textBaseline = "bottom";
+        ctx.fillText(
+          IS_BLIND ? "Стан (1) · крива прихована до перевірки" : DATA.process.formula_unicode || DATA.process.constant_param_uk,
+          padL + pw,
+          padT - 8
+        );
+      }
+
+      function drawChartPoint(ctx, x, y, color, label, padL, padT, pw, ph) {
+        ctx.save();
+        ctx.fillStyle = color;
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(x, y, 6.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        if (label) {
+          const lx = clamp(x + 12, padL + 8, padL + pw - 14);
+          const ly = clamp(y - 12, padT + 10, padT + ph - 10);
+          ctx.fillStyle = color;
+          ctx.font = '800 11.5px "Segoe UI", Arial, sans-serif';
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(label, lx, ly);
+        }
+        ctx.restore();
+      }
+
+      let lastTs = 0;
+      function frame(ts) {
+        if (lastTs === 0) lastTs = ts;
+        const dt = Math.min(0.05, Math.max(0.001, (ts - lastTs) / 1000));
+        lastTs = ts;
+        anim.time += dt;
+
+        if (IS_REVIEW && anim.playing) {
+          anim.progress += dt / anim.durationSec;
+          if (anim.progress >= 1.0) {
+            anim.progress = 1.0;
+            anim.playing = false;
+          }
+        }
+
+        const currentState = getCurrentState();
+        stepParticles(dt, currentState.spd);
+        updateTelemetry(currentState);
+        drawLabScene(currentState);
+        drawChartScene(currentState);
+        window.requestAnimationFrame(frame);
+      }
+
+      window.requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>
