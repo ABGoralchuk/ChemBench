@@ -2,6 +2,7 @@
 setlocal
 chcp 65001 >nul
 set "PYTHONUTF8=1"
+set "PYTHONIOENCODING=utf-8"
 
 set "BASE_DIR=%~dp0"
 if "%BASE_DIR:~-1%"=="\" set "BASE_DIR=%BASE_DIR:~0,-1%"
