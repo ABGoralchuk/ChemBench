@@ -89,6 +89,16 @@ class TitrationResult:
     initial_ph: float
     indicator_assessment: IndicatorAssessment
 
+    @property
+    def v_eq(self) -> float | None:
+        """Об'єм повної нейтралізації (останньої точки еквівалентності), мл."""
+        return self.equivalence_points[-1].volume_ml if self.equivalence_points else None
+
+    @property
+    def ph_eq(self) -> float | None:
+        """Значення pH у точці повної нейтралізації."""
+        return self.equivalence_points[-1].ph if self.equivalence_points else None
+
 
 def fmt_ua(value: float, digits: int = 2) -> str:
     """Форматує число з десятковою комою для відображення в українському UI."""
@@ -124,6 +134,30 @@ def _weak_average_charge(
     return numerator / denominator
 
 
+def diprotic_species_fractions(
+    h_conc: float,
+    pka1: float,
+    pka2: float,
+) -> tuple[float, float, float]:
+    """Обчислює точні частки форм (α₀, α₁, α₂) для системи H₂A / HA⁻ / A²⁻.
+
+    Розрахунок ведеться в логарифмічній шкалі для чисельної стійкості
+    при будь-якому значенні pH.
+    """
+    ln10 = math.log(10.0)
+    log_h = math.log(h_conc)
+    log_t0 = 2.0 * log_h
+    log_t1 = log_h - pka1 * ln10
+    log_t2 = -(pka1 + pka2) * ln10
+
+    max_log = max(log_t0, log_t1, log_t2)
+    w0 = math.exp(log_t0 - max_log)
+    w1 = math.exp(log_t1 - max_log)
+    w2 = math.exp(log_t2 - max_log)
+    denom = w0 + w1 + w2
+    return (w0 / denom, w1 / denom, w2 / denom)
+
+
 def acid_charge_concentration(
     reagent: Reagent,
     c_acid: float,
@@ -134,6 +168,12 @@ def acid_charge_concentration(
         raise ValueError(f"Реагент {reagent.id!r} не є кислотою.")
     if c_acid <= 0.0:
         return 0.0
+
+    # Для двохосновних слабких кислот (зокрема H₂C₂O₄): Z_acid = C · (α₁ + 2·α₂).
+    if reagent.strong_equivalents == 0 and len(reagent.weak_pk_values) == 2:
+        pka1, pka2 = reagent.weak_pk_values
+        _, alpha1, alpha2 = diprotic_species_fractions(h_conc, pka1, pka2)
+        return c_acid * (alpha1 + 2.0 * alpha2)
 
     avg_charge = reagent.strong_equivalents + _weak_average_charge(
         h_conc, reagent.weak_pk_values
@@ -152,6 +192,18 @@ def base_charge_concentration(
         raise ValueError(f"Реагент {reagent.id!r} не є основою.")
     if c_base <= 0.0:
         return 0.0
+
+    # Точний внесок карбонатних / гідролізних двохосновних систем через α₀, α₁, α₂:
+    # - Na₂CO₃ ([Na⁺] = 2C): Z_base = C · (2·α₀ + α₁);
+    # - NaHCO₃ ([Na⁺] = C):  Z_base = C · (α₀ − α₂).
+    if len(reagent.species_pka_values) == 2:
+        pka1, pka2 = reagent.species_pka_values
+        alpha0, alpha1, alpha2 = diprotic_species_fractions(h_conc, pka1, pka2)
+        if reagent.counter_cation_equivalents == 2:
+            return c_base * (2.0 * alpha0 + alpha1)
+        if reagent.counter_cation_equivalents == 1:
+            return c_base * (alpha0 - alpha2)
+        return c_base * (reagent.counter_cation_equivalents - alpha1 - 2.0 * alpha2)
 
     oh_conc = kw / h_conc
     avg_charge = reagent.strong_equivalents + _weak_average_charge(
@@ -317,6 +369,29 @@ def calculate_indicator_color(ph: float, indicator: Indicator) -> RgbaColor:
             a=float(round(a_out, 4)),
         )
 
+    # Триточкова інтерполяція (бромтимоловий синій: жовтий → зелений → синій;
+    # метиловий червоний: червоний → оранжевий → жовтий).
+    if indicator.mid_rgba is not None:
+        r_mid, g_mid, b_mid, a_mid = indicator.mid_rgba
+        if f_base <= 0.5:
+            t = f_base * 2.0
+            r_out = r_acid * (1.0 - t) + r_mid * t
+            g_out = g_acid * (1.0 - t) + g_mid * t
+            b_out = b_acid * (1.0 - t) + b_mid * t
+            a_out = a_acid * (1.0 - t) + a_mid * t
+        else:
+            t = (f_base - 0.5) * 2.0
+            r_out = r_mid * (1.0 - t) + r_base * t
+            g_out = g_mid * (1.0 - t) + g_base * t
+            b_out = b_mid * (1.0 - t) + b_base * t
+            a_out = a_mid * (1.0 - t) + a_base * t
+        return RgbaColor(
+            r=int(round(r_out)),
+            g=int(round(g_out)),
+            b=int(round(b_out)),
+            a=float(round(a_out, 4)),
+        )
+
     # Для індикатора з двома забарвленими формами (метиловий оранжевий) —
     # лінійне змішування кислої (червоної) та основної (жовтої) форм через оранжевий.
     r_out = r_acid * (1.0 - f_base) + r_base * f_base
@@ -353,9 +428,17 @@ def _compute_jump_bounds(
 
 
 def _indicator_matches_jump(
-    indicator: Indicator, jump_low: float, jump_high: float
+    indicator: Indicator,
+    jump_low: float,
+    jump_high: float,
+    eq_ph: float | None = None,
 ) -> Literal["optimal", "acceptable", "unsuitable"]:
     """Класифікує відповідність інтервалу переходу індикатора стрибку pH."""
+    # Для кислих точок еквівалентності (слабкі основи на кшталт NH₃·H₂O, pH екв. < 6,0)
+    # нейтральні й лужні індикатори (pK_In ≥ 6,5) завершують зміну кольору задовго до Т.Е.
+    if eq_ph is not None and eq_ph < 6.0 and indicator.pk_in >= 6.5:
+        return "unsuitable"
+
     overlap_low = max(indicator.ph_min, jump_low)
     overlap_high = min(indicator.ph_max, jump_high)
     has_overlap = overlap_high >= overlap_low
@@ -377,6 +460,7 @@ def assess_indicator(
     eq_point: EquivalencePoint,
     jump_low: float,
     jump_high: float,
+    equivalence_points: list[EquivalencePoint] | None = None,
 ) -> IndicatorAssessment:
     """Формує методичний коментар українською про доцільність вибору індикатора."""
     acid, _, base, _ = _split_acid_base(analyte, titrant, 0.0, 0.0)
@@ -389,6 +473,88 @@ def assess_indicator(
             "виходить за межі бюретки (50,00 мл)."
         )
     )
+    ind_range = f"pH {fmt_ua(indicator.ph_min, 1)}–{fmt_ua(indicator.ph_max, 1)}"
+    jump_range = f"pH {fmt_ua(jump_low)}–{fmt_ua(jump_high)}"
+
+    # Спеціальна методична оцінка для карбонатних систем (Na₂CO₃ та NaHCO₃ + сильна кислота):
+    # поблизу повної нейтралізації через карбонатну систему стрибок у ±0,1% помірний,
+    # однак стандартний візуальний індикатор — метиловий оранжевий.
+    if base.id == "Na2CO3" and acid.strength == "strong":
+        eq1_note = ""
+        if equivalence_points and len(equivalence_points) == 2:
+            eq1 = equivalence_points[0]
+            eq1_note = f" (pH екв. 1 = {fmt_ua(eq1.ph)}, pH екв. 2 = {fmt_ua(eq_point.ph)})"
+        if indicator.id == "methyl_orange":
+            return IndicatorAssessment(
+                status="optimal",
+                message_uk=(
+                    f"Оптимальний вибір для повного титрування Na₂CO₃: «Метиловий оранжевий» "
+                    f"({ind_range}) фіксує 2-гу точку еквівалентності (повне перетворення на H₂CO₃ / CO₂↑, "
+                    f"pH екв. 2 ≈ 3,9){eq1_note}. Для фіксації 1-ї точки еквівалентності "
+                    f"(утворення NaHCO₃, pH ≈ 8,3) використовують «Фенолфталеїн».{range_note}"
+                ),
+                jump_ph_min=jump_low,
+                jump_ph_max=jump_high,
+            )
+        if indicator.id == "phenolphthalein":
+            return IndicatorAssessment(
+                status="acceptable",
+                message_uk=(
+                    f"Фіксує 1-шу точку еквівалентності: «Фенолфталеїн» ({ind_range}) знебарвлюється "
+                    f"при утворенні NaHCO₃ (pH екв. 1 ≈ 8,3){eq1_note}. Для повного титрування "
+                    f"до 2-ї точки еквівалентності (CO₂↑, pH екв. 2 ≈ 3,9) потрібен "
+                    f"«Метиловий оранжевий».{range_note}"
+                ),
+                jump_ph_min=jump_low,
+                jump_ph_max=jump_high,
+            )
+        return IndicatorAssessment(
+            status="unsuitable",
+            message_uk=(
+                f"Невідповідний індикатор для Na₂CO₃: «{indicator.name_uk}» ({ind_range}) "
+                f"змінює колір у буферній області між 1-ю та 2-ю точками еквівалентності{eq1_note}. "
+                f"«Фенолфталеїн» фіксує 1-шу точку (утворення NaHCO₃, pH ≈ 8,3), "
+                f"а «Метиловий оранжевий» — 2-гу точку (повне титрування, pH ≈ 3,9).{range_note}"
+            ),
+            jump_ph_min=jump_low,
+            jump_ph_max=jump_high,
+        )
+
+    if base.id == "NaHCO3" and acid.strength == "strong":
+        if indicator.id == "methyl_orange":
+            return IndicatorAssessment(
+                status="optimal",
+                message_uk=(
+                    f"Оптимальний вибір для NaHCO₃: інтервал переходу «Метиловий оранжевий» "
+                    f"({ind_range}) добре відповідає точці еквівалентності утворення CO₂↑ "
+                    f"(pH екв. = {fmt_ua(eq_point.ph)}).{range_note}"
+                ),
+                jump_ph_min=jump_low,
+                jump_ph_max=jump_high,
+            )
+        if indicator.id == "methyl_red":
+            return IndicatorAssessment(
+                status="acceptable",
+                message_uk=(
+                    f"Придатний вибір для NaHCO₃: «Метиловий червоний» ({ind_range}) "
+                    f"змінює забарвлення дещо вище за точку еквівалентності "
+                    f"(pH екв. = {fmt_ua(eq_point.ph)}), тому можлива невелика індикаторна похибка. "
+                    f"Оптимальний індикатор — «Метиловий оранжевий».{range_note}"
+                ),
+                jump_ph_min=jump_low,
+                jump_ph_max=jump_high,
+            )
+        return IndicatorAssessment(
+            status="unsuitable",
+            message_uk=(
+                f"Невідповідний індикатор для NaHCO₃: інтервал переходу «{indicator.name_uk}» "
+                f"({ind_range}) лежить значно вище за точку еквівалентності "
+                f"(pH екв. = {fmt_ua(eq_point.ph)}). Рекомендована альтернатива: "
+                f"«Метиловий оранжевий».{range_note}"
+            ),
+            jump_ph_min=jump_low,
+            jump_ph_max=jump_high,
+        )
 
     if acid.strength == "weak" and base.strength == "weak":
         return IndicatorAssessment(
@@ -396,10 +562,9 @@ def assess_indicator(
             message_uk=(
                 f"Не рекомендовано для візуального титрування: у парі слабкої кислоти "
                 f"({acid.formula_unicode}) і слабкої основи ({base.formula_unicode}) "
-                f"стрибок pH дуже малий (pH {fmt_ua(jump_low)}–{fmt_ua(jump_high)}, "
-                f"ΔpH = {fmt_ua(delta_ph)}). Жоден індикатор не дає чіткого переходу "
-                f"поблизу pH екв. = {fmt_ua(eq_point.ph)} — використовуйте потенціометричне "
-                f"або кондуктометричне титрування.{range_note}"
+                f"стрибок pH дуже малий ({jump_range}, ΔpH = {fmt_ua(delta_ph)}). "
+                f"Жоден індикатор не дає чіткого переходу поблизу pH екв. = {fmt_ua(eq_point.ph)} "
+                f"— використовуйте потенціометричне або кондуктометричне титрування.{range_note}"
             ),
             jump_ph_min=jump_low,
             jump_ph_max=jump_high,
@@ -410,7 +575,7 @@ def assess_indicator(
             status="unsuitable",
             message_uk=(
                 f"Не рекомендовано: за обраних концентрацій стрибок pH надто слабкий "
-                f"(pH {fmt_ua(jump_low)}–{fmt_ua(jump_high)}, ΔpH = {fmt_ua(delta_ph)}), "
+                f"({jump_range}, ΔpH = {fmt_ua(delta_ph)}), "
                 f"тому зміна забарвлення індикатора «{indicator.name_uk}» буде розмитою "
                 f"та дасть помітну похибку.{range_note}"
             ),
@@ -418,18 +583,34 @@ def assess_indicator(
             jump_ph_max=jump_high,
         )
 
-    fit = _indicator_matches_jump(indicator, jump_low, jump_high)
-    ind_range = f"pH {fmt_ua(indicator.ph_min, 1)}–{fmt_ua(indicator.ph_max, 1)}"
-    jump_range = f"pH {fmt_ua(jump_low)}–{fmt_ua(jump_high)}"
+    fit = _indicator_matches_jump(indicator, jump_low, jump_high, eq_ph=eq_point.ph)
 
     if fit == "optimal":
+        extra_note = ""
+        if acid.strength == "strong" and base.strength == "strong" and indicator.id == "bromothymol_blue":
+            extra_note = (
+                " Бромтимоловий синій забезпечує особливо високу точність для сильних "
+                "кислот та основ, оскільки його перехід лежить прямо біля нейтральної "
+                "точки pH = 7,00 (яскраво-зелений колір)."
+            )
+        elif (
+            acid.strength == "strong"
+            and base.strength == "weak"
+            and indicator.id == "methyl_red"
+            and 4.5 <= eq_point.ph <= 6.0
+        ):
+            extra_note = (
+                " Метиловий червоний є особливо доцільним для титрування слабкої основи "
+                "сильною кислотою (pH екв. ≈ 5,0–5,5)."
+            )
         return IndicatorAssessment(
             status="optimal",
             message_uk=(
                 f"Оптимальний вибір: інтервал переходу індикатора «{indicator.name_uk}» "
                 f"({ind_range}) добре узгоджується зі стрибком титрування "
                 f"({jump_range}, pH екв. = {fmt_ua(eq_point.ph)}). "
-                f"Очікується чіткий перехід забарвлення з мінімальною індикаторною похибкою.{range_note}"
+                f"Очікується чіткий перехід забарвлення з мінімальною індикаторною похибкою."
+                f"{extra_note}{range_note}"
             ),
             jump_ph_min=jump_low,
             jump_ph_max=jump_high,
@@ -454,7 +635,7 @@ def assess_indicator(
         alt.name_uk
         for alt in INDICATORS.values()
         if alt.id != indicator.id
-        and _indicator_matches_jump(alt, jump_low, jump_high) in ("optimal", "acceptable")
+        and _indicator_matches_jump(alt, jump_low, jump_high, eq_ph=eq_point.ph) in ("optimal", "acceptable")
     ]
     suggestion = (
         f" Рекомендована альтернатива: «{alternative_names[0]}»."
@@ -527,25 +708,65 @@ def simulate_titration(
     ph_values = np.asarray(ph_list, dtype=float)
     colors = [calculate_indicator_color(float(ph), indicator) for ph in ph_values]
 
-    v_eq = (
+    v_eq_full = (
         analyte.total_equivalents * analyte_conc_mol_l * analyte_volume_ml
     ) / (titrant.total_equivalents * titrant_conc_mol_l)
-    ph_eq = ph_at_volume(
-        analyte,
-        analyte_volume_ml,
-        analyte_conc_mol_l,
-        titrant,
-        titrant_conc_mol_l,
-        v_eq,
-        kw=kw,
-    )
-    eq_point = EquivalencePoint(
-        volume_ml=float(v_eq),
-        ph=float(ph_eq),
-        step=1,
-        label_uk="Точка еквівалентності",
-        in_range=0.0 <= v_eq <= max_volume_ml,
-    )
+
+    if analyte.id in ("H2C2O4", "Na2CO3") and titrant.strength == "strong":
+        v_eq_1 = 0.5 * v_eq_full
+        ph_eq_1 = ph_at_volume(
+            analyte,
+            analyte_volume_ml,
+            analyte_conc_mol_l,
+            titrant,
+            titrant_conc_mol_l,
+            v_eq_1,
+            kw=kw,
+        )
+        ph_eq_2 = ph_at_volume(
+            analyte,
+            analyte_volume_ml,
+            analyte_conc_mol_l,
+            titrant,
+            titrant_conc_mol_l,
+            v_eq_full,
+            kw=kw,
+        )
+        eq_points = [
+            EquivalencePoint(
+                volume_ml=float(v_eq_1),
+                ph=float(ph_eq_1),
+                step=1,
+                label_uk="1-ша точка еквівалентності",
+                in_range=0.0 <= v_eq_1 <= max_volume_ml,
+            ),
+            EquivalencePoint(
+                volume_ml=float(v_eq_full),
+                ph=float(ph_eq_2),
+                step=2,
+                label_uk="2-га точка еквівалентності",
+                in_range=0.0 <= v_eq_full <= max_volume_ml,
+            ),
+        ]
+        eq_main = eq_points[-1]
+    else:
+        ph_eq = ph_at_volume(
+            analyte,
+            analyte_volume_ml,
+            analyte_conc_mol_l,
+            titrant,
+            titrant_conc_mol_l,
+            v_eq_full,
+            kw=kw,
+        )
+        eq_main = EquivalencePoint(
+            volume_ml=float(v_eq_full),
+            ph=float(ph_eq),
+            step=1,
+            label_uk="Точка еквівалентності",
+            in_range=0.0 <= v_eq_full <= max_volume_ml,
+        )
+        eq_points = [eq_main]
 
     jump_low, jump_high = _compute_jump_bounds(
         analyte,
@@ -553,11 +774,17 @@ def simulate_titration(
         analyte_conc_mol_l,
         titrant,
         titrant_conc_mol_l,
-        v_eq,
+        eq_main.volume_ml,
         kw=kw,
     )
     assessment = assess_indicator(
-        analyte, titrant, indicator, eq_point, jump_low, jump_high
+        analyte,
+        titrant,
+        indicator,
+        eq_main,
+        jump_low,
+        jump_high,
+        equivalence_points=eq_points,
     )
 
     return TitrationResult(
@@ -570,7 +797,7 @@ def simulate_titration(
         volumes_ml=volumes_ml,
         ph_values=ph_values,
         colors=colors,
-        equivalence_points=[eq_point],
+        equivalence_points=eq_points,
         initial_ph=float(ph_values[0]),
         indicator_assessment=assessment,
     )

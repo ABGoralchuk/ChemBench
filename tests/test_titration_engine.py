@@ -209,3 +209,110 @@ def test_ukrainian_nomenclature_and_registry() -> None:
     assert "titration" in {m.id for m in modules}
     assert [m.order for m in modules] == sorted(m.order for m in modules)
     assert len({m.id for m in modules}) == len(modules)
+
+
+def test_oxalic_acid_two_equivalence_points() -> None:
+    """20 мл 0,05 М H₂C₂O₄ + 0,10 М NaOH: V_екв1 = 10,0, V_екв2 = 20,0, pH_екв2 ≈ 8,4 (±0,15)."""
+    result = simulate_titration("H2C2O4", 20.0, 0.05, "NaOH", 0.10, "phenolphthalein")
+
+    assert len(result.equivalence_points) == 2
+    eq1, eq2 = result.equivalence_points
+    assert eq1.step == 1 and eq1.volume_ml == pytest.approx(10.0, abs=1e-9)
+    assert eq2.step == 2 and eq2.volume_ml == pytest.approx(20.0, abs=1e-9)
+    assert eq2.ph == pytest.approx(8.4, abs=0.15)
+    assert result.v_eq == pytest.approx(20.0, abs=1e-9)
+    assert result.ph_eq == pytest.approx(eq2.ph, abs=1e-9)
+    assert result.indicator_assessment.status == "optimal"
+
+    # Перевірка зарядового балансу в обох точках еквівалентності.
+    for eq in result.equivalence_points:
+        vt = 20.0 + eq.volume_ml
+        res = charge_balance_residual(
+            eq.ph, ACIDS["H2C2O4"], 0.05 * 20.0 / vt, BASES["NaOH"], 0.10 * eq.volume_ml / vt, KW_25C
+        )
+        assert abs(res) < 1e-10
+
+
+def test_sodium_carbonate_two_equivalence_points() -> None:
+    """20 мл 0,05 М Na₂CO₃ + 0,10 М HCl: pH₀ ≈ 11,5, V₁ = 10,0 (8,34), V₂ = 20,0 (3,9)."""
+    res_mo = simulate_titration("Na2CO3", 20.0, 0.05, "HCl", 0.10, "methyl_orange")
+    assert res_mo.initial_ph == pytest.approx(11.5, abs=0.10)
+    assert len(res_mo.equivalence_points) == 2
+    eq1, eq2 = res_mo.equivalence_points
+    assert eq1.volume_ml == pytest.approx(10.0, abs=1e-9)
+    assert eq1.ph == pytest.approx(8.34, abs=0.10)
+    assert eq2.volume_ml == pytest.approx(20.0, abs=1e-9)
+    assert eq2.ph == pytest.approx(3.9, abs=0.15)
+    assert res_mo.indicator_assessment.status == "optimal"
+    assert "2-гу" in res_mo.indicator_assessment.message_uk
+
+    res_ph = simulate_titration("Na2CO3", 20.0, 0.05, "HCl", 0.10, "phenolphthalein")
+    assert res_ph.indicator_assessment.status == "acceptable"
+    assert "1-шу" in res_ph.indicator_assessment.message_uk
+
+    res_mr = simulate_titration("Na2CO3", 20.0, 0.05, "HCl", 0.10, "methyl_red")
+    res_btb = simulate_titration("Na2CO3", 20.0, 0.05, "HCl", 0.10, "bromothymol_blue")
+    assert res_mr.indicator_assessment.status == "unsuitable"
+    assert res_btb.indicator_assessment.status == "unsuitable"
+
+    for eq in res_mo.equivalence_points:
+        vt = 20.0 + eq.volume_ml
+        res = charge_balance_residual(
+            eq.ph, ACIDS["HCl"], 0.10 * eq.volume_ml / vt, BASES["Na2CO3"], 0.05 * 20.0 / vt, KW_25C
+        )
+        assert abs(res) < 1e-10
+
+
+def test_sodium_bicarbonate_exact_curve() -> None:
+    """25 мл 0,10 М NaHCO₃ + 0,10 М HCl: pH₀ ≈ 8,34 (±0,10), V_екв = 25,0 (pH ≈ 3,83 ±0,15)."""
+    result = simulate_titration("NaHCO3", 25.0, 0.10, "HCl", 0.10, "methyl_orange")
+    assert result.initial_ph == pytest.approx(8.34, abs=0.10)
+    assert len(result.equivalence_points) == 1
+    eq = result.equivalence_points[0]
+    assert eq.volume_ml == pytest.approx(25.0, abs=1e-9)
+    assert eq.ph == pytest.approx(3.83, abs=0.15)
+    assert result.indicator_assessment.status == "optimal"
+
+    vt = 25.0 + eq.volume_ml
+    res = charge_balance_residual(
+        eq.ph, ACIDS["HCl"], 0.10 * eq.volume_ml / vt, BASES["NaHCO3"], 0.10 * 25.0 / vt, KW_25C
+    )
+    assert abs(res) < 1e-10
+
+    assert simulate_titration("NaHCO3", 25.0, 0.10, "HCl", 0.10, "methyl_red").indicator_assessment.status == "acceptable"
+    assert simulate_titration("NaHCO3", 25.0, 0.10, "HCl", 0.10, "phenolphthalein").indicator_assessment.status == "unsuitable"
+
+
+def test_new_indicators_three_point_colors() -> None:
+    """Бромтимоловий синій: жовтий (5,0) → зелений (7,0) → синій (9,0); метиловий червоний."""
+    btb = INDICATORS["bromothymol_blue"]
+    c_acid = calculate_indicator_color(5.0, btb)
+    c_neutral = calculate_indicator_color(7.0, btb)
+    c_base = calculate_indicator_color(9.0, btb)
+
+    assert c_acid.r > 200 and c_acid.g > 180 and c_acid.b < 60
+    assert c_neutral.g > c_neutral.r and c_neutral.g > c_neutral.b
+    assert c_base.b > 180 and c_base.b > c_base.g and c_base.g > c_base.r
+
+    mr = INDICATORS["methyl_red"]
+    mr_acid = calculate_indicator_color(3.0, mr)
+    mr_mid = calculate_indicator_color(5.1, mr)
+    mr_base = calculate_indicator_color(7.5, mr)
+
+    assert mr_acid.r > 200 and mr_acid.g < 70
+    assert mr_mid.r > 220 and 110 < mr_mid.g < 160
+    assert mr_base.r > 220 and mr_base.g > 185 and mr_base.b < 60
+
+
+def test_new_indicators_assessments() -> None:
+    """Бромтимоловий синій для HCl+NaOH та метиловий червоний для NH₃·H₂O+HCl."""
+    res_strong = simulate_titration("HCl", 25.0, 0.10, "NaOH", 0.10, "bromothymol_blue")
+    assert res_strong.indicator_assessment.status == "optimal"
+    assert "бромтимоловий синій" in res_strong.indicator_assessment.message_uk.lower()
+
+    res_nh3_mr = simulate_titration("NH3_H2O", 25.0, 0.10, "HCl", 0.10, "methyl_red")
+    assert res_nh3_mr.indicator_assessment.status == "optimal"
+    assert "метиловий червоний" in res_nh3_mr.indicator_assessment.message_uk.lower()
+
+    res_nh3_btb = simulate_titration("NH3_H2O", 25.0, 0.10, "HCl", 0.10, "bromothymol_blue")
+    assert res_nh3_btb.indicator_assessment.status == "unsuitable"

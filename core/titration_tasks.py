@@ -42,16 +42,19 @@ OverallStatus = Literal["excellent", "passed", "failed"]
 # Стандартна концентрація титранту для підбору V_eq у діапазоні 12–38 мл.
 STANDARD_TITRANT_CONC_MOL_L: float = 0.10
 
-# Пул аналітів для генерації випадкових зразків (усі 5 навчальних типів).
+# Пул аналітів для генерації випадкових зразків (усі навчальні типи, включно з новими).
 RANDOM_ANALYTE_IDS: tuple[str, ...] = (
     "HCl",
     "HNO3",
     "H2SO4",
     "CH3COOH",
     "HCOOH",
+    "H2C2O4",
     "NaOH",
     "KOH",
     "NH3_H2O",
+    "NaHCO3",
+    "Na2CO3",
 )
 RANDOM_ANALYTE_VOLUMES_ML: tuple[float, ...] = (15.0, 20.0, 25.0)
 
@@ -69,6 +72,7 @@ class TitrationTask:
     true_conc_mol_l: float
     recommended_titrant_id: str
     recommended_indicator_id: str
+    instruction_uk: str = ""
 
 
 @dataclass(frozen=True)
@@ -127,9 +131,23 @@ def _recommended_titrant_for(analyte: Reagent) -> str:
 
 def _recommended_indicator_for(analyte_id: str) -> str:
     """Повертає рекомендований індикатор при титруванні сильним титрантом (25 °C)."""
-    # Для водного розчину амоніаку (pH екв. ≈ 5,2–5,3) потрібен метиловий оранжевий;
-    # для сильних кислот/основ, H₂SO₄ та слабких кислот (CH₃COOH, HCOOH) — фенолфталеїн.
-    return "methyl_orange" if analyte_id == "NH3_H2O" else "phenolphthalein"
+    # Для водного розчину амоніаку (pH екв. ≈ 5,28) оптимальний метиловий червоний;
+    # для карбонатів (NaHCO₃, Na₂CO₃, повне титрування до CO₂, pH екв. ≈ 3,8–3,9) —
+    # метиловий оранжевий; для сильних кислот/основ, H₂SO₄, CH₃COOH, HCOOH і H₂C₂O₄ — фенолфталеїн.
+    if analyte_id == "NH3_H2O":
+        return "methyl_red"
+    if analyte_id in ("NaHCO3", "Na2CO3"):
+        return "methyl_orange"
+    return "phenolphthalein"
+
+
+def _task_instruction_for(analyte_id: str) -> str:
+    """Повертає методичну вказівку для двохосновних слабких реагентів."""
+    if analyte_id == "H2C2O4":
+        return "Проведіть повне титрування до другої точки еквівалентності."
+    if analyte_id == "Na2CO3":
+        return "Проведіть повне титрування до другої точки еквівалентності (до CO₂)."
+    return ""
 
 
 def _make_variant(
@@ -137,6 +155,7 @@ def _make_variant(
     analyte_id: str,
     analyte_volume_ml: float,
     true_conc_mol_l: float,
+    instruction_uk: str = "",
 ) -> TitrationTask:
     analyte = get_reagent(analyte_id)
     return TitrationTask(
@@ -149,25 +168,29 @@ def _make_variant(
         true_conc_mol_l=float(true_conc_mol_l),
         recommended_titrant_id=_recommended_titrant_for(analyte),
         recommended_indicator_id=_recommended_indicator_for(analyte_id),
+        instruction_uk=instruction_uk or _task_instruction_for(analyte_id),
     )
 
 
-# Банк із 12 фіксованих варіантів для аудиторної та самостійної роботи.
+# Банк із 15 фіксованих варіантів для аудиторної та самостійної роботи.
 # Усі значення c_true підібрано так, щоб при стандартному титранті 0,10 М
-# істинний об'єм еквівалентності V_eq лежав у межах 12–38 мл бюретки (16,80–34,50 мл).
+# істинний об'єм повної нейтралізації V_eq лежав у межах 12–38 мл бюретки (16,80–34,50 мл).
 TASK_VARIANTS: tuple[TitrationTask, ...] = (
-    _make_variant(1, "HCl", 20.0, 0.085),      # V_eq = 17,00 мл (NaOH 0,10 М)
-    _make_variant(2, "HNO3", 25.0, 0.124),     # V_eq = 31,00 мл (NaOH 0,10 М)
-    _make_variant(3, "H2SO4", 20.0, 0.065),    # V_eq = 26,00 мл (NaOH 0,10 М, 1 : 2)
-    _make_variant(4, "CH3COOH", 25.0, 0.092),  # V_eq = 23,00 мл (NaOH 0,10 М)
-    _make_variant(5, "HCOOH", 20.0, 0.145),    # V_eq = 29,00 мл (NaOH 0,10 М)
-    _make_variant(6, "NaOH", 25.0, 0.076),     # V_eq = 19,00 мл (HCl 0,10 М)
-    _make_variant(7, "KOH", 20.0, 0.165),      # V_eq = 33,00 мл (HCl 0,10 М)
-    _make_variant(8, "NH3_H2O", 25.0, 0.088),  # V_eq = 22,00 мл (HCl 0,10 М)
-    _make_variant(9, "NH3_H2O", 15.0, 0.180),  # V_eq = 27,00 мл (HCl 0,10 М)
-    _make_variant(10, "CH3COOH", 15.0, 0.112), # V_eq = 16,80 мл (NaOH 0,10 М)
-    _make_variant(11, "H2SO4", 15.0, 0.115),   # V_eq = 34,50 мл (NaOH 0,10 М, 1 : 2)
-    _make_variant(12, "NaOH", 20.0, 0.132),    # V_eq = 26,40 мл (HCl 0,10 М)
+    _make_variant(1, "HCl", 20.0, 0.085),       # V_eq = 17,00 мл (NaOH 0,10 М)
+    _make_variant(2, "HNO3", 25.0, 0.124),      # V_eq = 31,00 мл (NaOH 0,10 М)
+    _make_variant(3, "H2SO4", 20.0, 0.065),     # V_eq = 26,00 мл (NaOH 0,10 М, 1 : 2)
+    _make_variant(4, "CH3COOH", 25.0, 0.092),   # V_eq = 23,00 мл (NaOH 0,10 М)
+    _make_variant(5, "HCOOH", 20.0, 0.145),     # V_eq = 29,00 мл (NaOH 0,10 М)
+    _make_variant(6, "NaOH", 25.0, 0.076),      # V_eq = 19,00 мл (HCl 0,10 М)
+    _make_variant(7, "KOH", 20.0, 0.165),       # V_eq = 33,00 мл (HCl 0,10 М)
+    _make_variant(8, "NH3_H2O", 25.0, 0.088),   # V_eq = 22,00 мл (HCl 0,10 М)
+    _make_variant(9, "NH3_H2O", 15.0, 0.180),   # V_eq = 27,00 мл (HCl 0,10 М)
+    _make_variant(10, "CH3COOH", 15.0, 0.112),  # V_eq = 16,80 мл (NaOH 0,10 М)
+    _make_variant(11, "H2SO4", 15.0, 0.115),    # V_eq = 34,50 мл (NaOH 0,10 М, 1 : 2)
+    _make_variant(12, "NaOH", 20.0, 0.132),     # V_eq = 26,40 мл (HCl 0,10 М)
+    _make_variant(13, "H2C2O4", 20.0, 0.070),   # V_eq1 = 14,00; V_eq2 = 28,00 мл (NaOH 0,10 М, 1 : 2)
+    _make_variant(14, "NaHCO3", 25.0, 0.096),   # V_eq = 24,00 мл (HCl 0,10 М, 1 : 1)
+    _make_variant(15, "Na2CO3", 20.0, 0.075),   # V_eq1 = 15,00; V_eq2 = 30,00 мл (HCl 0,10 М, 1 : 2)
 )
 
 
@@ -218,6 +241,7 @@ def generate_random_task(rng: random.Random | None = None) -> TitrationTask:
         true_conc_mol_l=float(c_true),
         recommended_titrant_id=_recommended_titrant_for(analyte),
         recommended_indicator_id=_recommended_indicator_for(analyte_id),
+        instruction_uk=_task_instruction_for(analyte_id),
     )
 
 
@@ -487,7 +511,7 @@ def evaluate_task_submission(
         max_volume_ml=max_volume_ml,
         step_ml=0.05,
     )
-    eq = result.equivalence_points[0]
+    eq = result.equivalence_points[-1]
     assessment = result.indicator_assessment
     true_v_eq = float(eq.volume_ml)
     true_ph_eq = float(eq.ph)
@@ -539,7 +563,22 @@ def evaluate_task_submission(
 
     # --- Критерій 2: Вибір індикатора ---
     ind_range = f"pH {fmt_ua(indicator.ph_min, 1)}–{fmt_ua(indicator.ph_max, 1)}"
-    if assessment.status in ("optimal", "acceptable"):
+    # Для задачі з Na₂CO₃ потрібно дотитрувати до 2-ї точки еквівалентності (CO₂, pH ≈ 3,9),
+    # тому фенолфталеїн (фіксує лише 1-шу точку, pH ≈ 8,3) вважається невідповідним.
+    if analyte.id == "Na2CO3" and indicator.id == "phenolphthalein":
+        indicator_crit = CriterionResult(
+            key="indicator",
+            title_uk="2. Вибір індикатора",
+            status="error",
+            summary_uk="Не підходить",
+            detail_uk=(
+                "У цій задачі потрібно провести повне титрування Na₂CO₃ до 2-ї точки "
+                "еквівалентності (утворення CO₂↑, pH екв. 2 ≈ 3,9). «Фенолфталеїн» "
+                "знебарвлюється вже в 1-й точці еквівалентності (утворення NaHCO₃, pH ≈ 8,3), "
+                "що дає вдвічі занижений об'єм титранту. Оберіть «Метиловий оранжевий»."
+            ),
+        )
+    elif assessment.status in ("optimal", "acceptable"):
         jump_str = (
             f"pH {fmt_ua(assessment.jump_ph_min, 2)}–{fmt_ua(assessment.jump_ph_max, 2)}"
             if assessment.jump_ph_min is not None and assessment.jump_ph_max is not None

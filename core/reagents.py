@@ -27,6 +27,11 @@ class Reagent:
     strong_equivalents: int
     weak_pk_values: tuple[float, ...]
     description_uk: str
+    # Константи pKa спряженої поліпротонної системи (наприклад, H₂CO₃/HCO₃⁻/CO₃²⁻)
+    # для точного розрахунку балансу зарядів через частки форм α₀, α₁, α₂.
+    species_pka_values: tuple[float, ...] = ()
+    # Кількість зарядів протиіонів на 1 моль солі-основи (NaHCO₃ → 1, Na₂CO₃ → 2).
+    counter_cation_equivalents: int = 0
 
     @property
     def total_equivalents(self) -> int:
@@ -53,6 +58,8 @@ class Indicator:
     base_rgba: tuple[int, int, int, float]
     colorless_acid_form: bool
     description_uk: str
+    # Проміжний колір при частці основної форми f = 0,5 для триточкової інтерполяції.
+    mid_rgba: tuple[int, int, int, float] | None = None
 
     @property
     def display_label(self) -> str:
@@ -152,6 +159,21 @@ ACIDS: dict[str, Reagent] = {
         weak_pk_values=(4.20,),
         description_uk="Слабка ароматична карбонова кислота (pKₐ = 4,20 при 25 °C).",
     ),
+    "H2C2O4": Reagent(
+        id="H2C2O4",
+        name_uk="Щавлева (етандіова) кислота",
+        formula_unicode="H₂C₂O₄",
+        formula_html="H<sub>2</sub>C<sub>2</sub>O<sub>4</sub>",
+        category="acid",
+        strength="weak",
+        strong_equivalents=0,
+        # pKa1 = 1,25; pKa2 = 4,27 при 25 °C. Джерело: CRC Handbook of Chemistry and Physics; IUPAC.
+        weak_pk_values=(1.25, 4.27),
+        description_uk=(
+            "Двохосновна слабка карбонова кислота "
+            "(pKₐ₁ = 1,25; pKₐ₂ = 4,27 при 25 °C)."
+        ),
+    ),
 }
 
 # Табличні значення pKb основ при 25 °C (298,15 K).
@@ -215,6 +237,45 @@ BASES: dict[str, Reagent] = {
         weak_pk_values=(8.77,),
         description_uk="Дуже слабка гетероциклічна ароматична основа (показник константи основності 8,77 при 25 °C).",
     ),
+    "NaHCO3": Reagent(
+        id="NaHCO3",
+        name_uk="Натрій гідрогенкарбонат (гідрокарбонат натрію)",
+        formula_unicode="NaHCO₃",
+        formula_html="NaHCO<sub>3</sub>",
+        category="base",
+        strength="weak",
+        strong_equivalents=0,
+        # Карбонатна система при 25 °C: pKa1(H₂CO₃) = 6,35; pKa2(HCO₃⁻) = 10,33;
+        # pKb(HCO₃⁻) = 14,00 - 6,35 = 7,65. Джерело: CRC Handbook; IUPAC.
+        weak_pk_values=(7.65,),
+        species_pka_values=(6.35, 10.33),
+        counter_cation_equivalents=1,
+        description_uk=(
+            "Однокислотна гідролізна основа-амфоліт "
+            "(карбонатна система: pKₐ₁ = 6,35; pKₐ₂ = 10,33; "
+            "показник константи основності 7,65 при 25 °C)."
+        ),
+    ),
+    "Na2CO3": Reagent(
+        id="Na2CO3",
+        name_uk="Натрій карбонат",
+        formula_unicode="Na₂CO₃",
+        formula_html="Na<sub>2</sub>CO<sub>3</sub>",
+        category="base",
+        strength="weak",
+        strong_equivalents=0,
+        # Карбонатна система при 25 °C: pKa1(H₂CO₃) = 6,35; pKa2(HCO₃⁻) = 10,33;
+        # pKb1(CO₃²⁻) = 14,00 - 10,33 = 3,67; pKb2(HCO₃⁻) = 14,00 - 6,35 = 7,65.
+        # Джерело: CRC Handbook; IUPAC.
+        weak_pk_values=(3.67, 7.65),
+        species_pka_values=(6.35, 10.33),
+        counter_cation_equivalents=2,
+        description_uk=(
+            "Двохкислотна слабка гідролізна основа "
+            "(карбонатна система: pKₐ₁ = 6,35; pKₐ₂ = 10,33; "
+            "показники констант основності 3,67 та 7,65 при 25 °C)."
+        ),
+    ),
 }
 
 REAGENTS: dict[str, Reagent] = {**ACIDS, **BASES}
@@ -253,6 +314,42 @@ INDICATORS: dict[str, Indicator] = {
         description_uk=(
             "Інтервал переходу pH 3,1–4,4 (червоний → оранжевий → жовтий); "
             "показник константи рівноваги індикатора 3,7 при 25 °C."
+        ),
+    ),
+    "methyl_red": Indicator(
+        id="methyl_red",
+        name_uk="Метиловий червоний",
+        # pK_In = 5,1 при 25 °C. Джерело: CRC Handbook; Skoog et al.
+        pk_in=5.1,
+        ph_min=4.4,
+        ph_max=6.2,
+        color_transition_uk="червоний → оранжевий → жовтий",
+        # Триточковий перехід: #D92638 → #F28522 → #F2CE24.
+        acid_rgba=(217, 38, 56, 0.78),
+        mid_rgba=(242, 133, 34, 0.76),
+        base_rgba=(242, 206, 36, 0.72),
+        colorless_acid_form=False,
+        description_uk=(
+            "Інтервал переходу pH 4,4–6,2 (червоний → оранжевий → жовтий); "
+            "показник константи рівноваги індикатора 5,1 при 25 °C."
+        ),
+    ),
+    "bromothymol_blue": Indicator(
+        id="bromothymol_blue",
+        name_uk="Бромтимоловий синій",
+        # pK_In = 7,1 при 25 °C. Джерело: CRC Handbook; Skoog et al.
+        pk_in=7.1,
+        ph_min=6.0,
+        ph_max=7.6,
+        color_transition_uk="жовтий → зелений → синій",
+        # Триточковий перехід: #F2CE24 → #26A65B → #1E64D8 (яскраво-зелений при pH ≈ 7,0–7,1).
+        acid_rgba=(242, 206, 36, 0.74),
+        mid_rgba=(38, 166, 91, 0.78),
+        base_rgba=(30, 100, 216, 0.80),
+        colorless_acid_form=False,
+        description_uk=(
+            "Інтервал переходу pH 6,0–7,6 (жовтий → зелений → синій); "
+            "показник константи рівноваги індикатора 7,1 при 25 °C."
         ),
     ),
 }

@@ -2,7 +2,7 @@
 
 Реалізує двомодовий стандарт ChemBench:
 - «🔬 Демонстрація» — вільний вибір усіх параметрів і повна візуалізація;
-- «📝 Задача» — банк із 12 варіантів + випадковий зразок, сліпе титрування,
+- «📝 Задача» — банк із 15 варіантів + випадковий зразок, сліпе титрування,
   автоматична підстановка у формулу та 4-пунктовий розбір результату.
 """
 
@@ -11,6 +11,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import math
 from pathlib import Path
 
 import streamlit as st
@@ -53,7 +54,7 @@ DIRECTION_BASE_IN_FLASK = "Основа в колбі (титрант — кис
 # Порядок титрантів у режимі «Задача»: спочатку основи, потім кислоти.
 _TASK_TITRANT_ORDER: tuple[str, ...] = tuple(BASES.keys()) + tuple(ACIDS.keys())
 
-# Стехіометричні праві частини реакцій (7 кислот × 5 основ) у Unicode-типографіці.
+# Стехіометричні праві частини реакцій (8 кислот × 7 основ = 56) у Unicode-типографіці.
 _REACTION_PRODUCTS: dict[tuple[str, str], str] = {
     # HCl
     ("HCl", "NaOH"): "NaCl + H₂O",
@@ -61,42 +62,64 @@ _REACTION_PRODUCTS: dict[tuple[str, str], str] = {
     ("HCl", "NH3_H2O"): "NH₄Cl + H₂O",
     ("HCl", "CH3NH2"): "CH₃NH₃Cl",
     ("HCl", "C5H5N"): "C₅H₅NHCl",
+    ("HCl", "NaHCO3"): "NaCl + H₂O + CO₂↑",
+    ("HCl", "Na2CO3"): "2NaCl + H₂O + CO₂↑",
     # HNO₃
     ("HNO3", "NaOH"): "NaNO₃ + H₂O",
     ("HNO3", "KOH"): "KNO₃ + H₂O",
     ("HNO3", "NH3_H2O"): "NH₄NO₃ + H₂O",
     ("HNO3", "CH3NH2"): "CH₃NH₃NO₃",
     ("HNO3", "C5H5N"): "C₅H₅NHNO₃",
+    ("HNO3", "NaHCO3"): "NaNO₃ + H₂O + CO₂↑",
+    ("HNO3", "Na2CO3"): "2NaNO₃ + H₂O + CO₂↑",
     # H₂SO₄ (2 еквіваленти)
     ("H2SO4", "NaOH"): "Na₂SO₄ + 2H₂O",
     ("H2SO4", "KOH"): "K₂SO₄ + 2H₂O",
     ("H2SO4", "NH3_H2O"): "(NH₄)₂SO₄ + 2H₂O",
     ("H2SO4", "CH3NH2"): "(CH₃NH₃)₂SO₄",
     ("H2SO4", "C5H5N"): "(C₅H₅NH)₂SO₄",
+    ("H2SO4", "NaHCO3"): "Na₂SO₄ + 2H₂O + 2CO₂↑",
+    ("H2SO4", "Na2CO3"): "Na₂SO₄ + H₂O + CO₂↑",
     # CH₃COOH
     ("CH3COOH", "NaOH"): "CH₃COONa + H₂O",
     ("CH3COOH", "KOH"): "CH₃COOK + H₂O",
     ("CH3COOH", "NH3_H2O"): "CH₃COONH₄ + H₂O",
     ("CH3COOH", "CH3NH2"): "CH₃COO⁻ + CH₃NH₃⁺",
     ("CH3COOH", "C5H5N"): "CH₃COO⁻ + C₅H₅NH⁺",
+    ("CH3COOH", "NaHCO3"): "CH₃COONa + H₂O + CO₂↑",
+    ("CH3COOH", "Na2CO3"): "2CH₃COONa + H₂O + CO₂↑",
     # HCOOH
     ("HCOOH", "NaOH"): "HCOONa + H₂O",
     ("HCOOH", "KOH"): "HCOOK + H₂O",
     ("HCOOH", "NH3_H2O"): "HCOONH₄ + H₂O",
     ("HCOOH", "CH3NH2"): "HCOO⁻ + CH₃NH₃⁺",
     ("HCOOH", "C5H5N"): "HCOO⁻ + C₅H₅NH⁺",
+    ("HCOOH", "NaHCO3"): "HCOONa + H₂O + CO₂↑",
+    ("HCOOH", "Na2CO3"): "2HCOONa + H₂O + CO₂↑",
     # HF
     ("HF", "NaOH"): "NaF + H₂O",
     ("HF", "KOH"): "KF + H₂O",
     ("HF", "NH3_H2O"): "NH₄F + H₂O",
     ("HF", "CH3NH2"): "CH₃NH₃F",
     ("HF", "C5H5N"): "C₅H₅NHF",
+    ("HF", "NaHCO3"): "NaF + H₂O + CO₂↑",
+    ("HF", "Na2CO3"): "2NaF + H₂O + CO₂↑",
     # C₆H₅COOH
     ("C6H5COOH", "NaOH"): "C₆H₅COONa + H₂O",
     ("C6H5COOH", "KOH"): "C₆H₅COOK + H₂O",
     ("C6H5COOH", "NH3_H2O"): "C₆H₅COONH₄ + H₂O",
     ("C6H5COOH", "CH3NH2"): "C₆H₅COO⁻ + CH₃NH₃⁺",
     ("C6H5COOH", "C5H5N"): "C₆H₅COO⁻ + C₅H₅NH⁺",
+    ("C6H5COOH", "NaHCO3"): "C₆H₅COONa + H₂O + CO₂↑",
+    ("C6H5COOH", "Na2CO3"): "2C₆H₅COONa + H₂O + CO₂↑",
+    # H₂C₂O₄ (двохосновна слабка кислота)
+    ("H2C2O4", "NaOH"): "Na₂C₂O₄ + 2H₂O",
+    ("H2C2O4", "KOH"): "K₂C₂O₄ + 2H₂O",
+    ("H2C2O4", "NH3_H2O"): "(NH₄)₂C₂O₄ + 2H₂O",
+    ("H2C2O4", "CH3NH2"): "(CH₃NH₃)₂C₂O₄",
+    ("H2C2O4", "C5H5N"): "(C₅H₅NH)₂C₂O₄",
+    ("H2C2O4", "NaHCO3"): "Na₂C₂O₄ + 2H₂O + 2CO₂↑",
+    ("H2C2O4", "Na2CO3"): "Na₂C₂O₄ + H₂O + CO₂↑",
 }
 
 
@@ -115,6 +138,10 @@ def format_reagent_option(reagent: Reagent) -> str:
         pk2 = fmt_ua(reagent.weak_pk_values[0], 2)
         return f"{reagent.formula_unicode} — {reagent.name_uk} (pKa₂ = {pk2})"
     pk_label = "pKa" if reagent.category == "acid" else "pKb"
+    if len(reagent.weak_pk_values) == 2:
+        pk1 = fmt_ua(reagent.weak_pk_values[0], 2)
+        pk2 = fmt_ua(reagent.weak_pk_values[1], 2)
+        return f"{reagent.formula_unicode} — {reagent.name_uk} ({pk_label}₁ = {pk1}; {pk_label}₂ = {pk2})"
     pk_val = fmt_ua(reagent.weak_pk_values[0], 2)
     return f"{reagent.formula_unicode} — {reagent.name_uk} ({pk_label} = {pk_val})"
 
@@ -130,9 +157,41 @@ def format_task_titrant_option(reagent_id: str) -> str:
 def build_balanced_reaction(acid: Reagent, base: Reagent) -> str:
     """Повертає збалансоване рівняння реакції нейтралізації з Unicode-індексами."""
     arrow = "⇌" if acid.strength == "weak" and base.strength == "weak" else "→"
-    base_coeff = "2" if acid.total_equivalents == 2 and base.total_equivalents == 1 else ""
+    g = math.gcd(acid.total_equivalents, base.total_equivalents)
+    acid_coeff = base.total_equivalents // g
+    base_coeff = acid.total_equivalents // g
+    acid_prefix = f"{acid_coeff}" if acid_coeff > 1 else ""
+    base_prefix = f"{base_coeff}" if base_coeff > 1 else ""
     products = _REACTION_PRODUCTS.get((acid.id, base.id), "сіль + H₂O")
-    return f"{acid.formula_unicode} + {base_coeff}{base.formula_unicode} {arrow} {products}"
+    return (
+        f"{acid_prefix}{acid.formula_unicode} + "
+        f"{base_prefix}{base.formula_unicode} {arrow} {products}"
+    )
+
+
+def build_stepwise_reactions(acid: Reagent, base: Reagent) -> list[str]:
+    """Повертає ступеневі рівняння для двохосновних кислот і карбонатних основ."""
+    if base.id == "Na2CO3" and acid.id == "HCl":
+        return [
+            "Na₂CO₃ + HCl → NaHCO₃ + NaCl",
+            "NaHCO₃ + HCl → NaCl + H₂O + CO₂↑",
+        ]
+    if base.id == "Na2CO3" and acid.id == "HNO3":
+        return [
+            "Na₂CO₃ + HNO₃ → NaHCO₃ + NaNO₃",
+            "NaHCO₃ + HNO₃ → NaNO₃ + H₂O + CO₂↑",
+        ]
+    if acid.id == "H2C2O4" and base.id == "NaOH":
+        return [
+            "H₂C₂O₄ + NaOH → NaHC₂O₄ + H₂O",
+            "NaHC₂O₄ + NaOH → Na₂C₂O₄ + H₂O",
+        ]
+    if acid.id == "H2C2O4" and base.id == "KOH":
+        return [
+            "H₂C₂O₄ + KOH → KHC₂O₄ + H₂O",
+            "KHC₂O₄ + KOH → K₂C₂O₄ + H₂O",
+        ]
+    return []
 
 
 def _fmt_latex_ua(value: float, digits: int = 2) -> str:
@@ -195,13 +254,17 @@ def build_canvas_payload(
             "ph_max": ind.ph_max,
             "color_transition_uk": ind.color_transition_uk,
             "acid_rgba": list(ind.acid_rgba),
+            "mid_rgba": list(ind.mid_rgba) if ind.mid_rgba is not None else None,
             "base_rgba": list(ind.base_rgba),
             "colorless_acid_form": ind.colorless_acid_form,
         },
+        "v_eq": round(float(result.v_eq), 4) if result.v_eq is not None else None,
+        "ph_eq": round(float(result.ph_eq), 4) if result.ph_eq is not None else None,
         "equivalence_points": [
             {
                 "volume_ml": round(float(eq.volume_ml), 4),
                 "ph": round(float(eq.ph), 4),
+                "step": eq.step,
                 "label_uk": eq.label_uk,
                 "in_range": eq.in_range,
             }
@@ -456,10 +519,27 @@ def _render_demo_mode() -> None:
         st.error(f"Помилка розрахунку: {exc}")
         return
 
+    full_eq = result.equivalence_points[-1]
+    overflow_hint: str | None = None
+    if full_eq.volume_ml > 50.0:
+        overflow_hint = (
+            f"Повна нейтралізація настає при V = {fmt_ua(full_eq.volume_ml, 1)} мл "
+            "(поза шкалою бюретки 50 мл) — зменшіть об'єм аналіту (наприклад, до 15–20 мл) "
+            "або збільште концентрацію титранту."
+        )
+    elif full_eq.volume_ml > 48.0:
+        overflow_hint = (
+            f"Повна нейтралізація настає при V = {fmt_ua(full_eq.volume_ml, 1)} мл "
+            "(на межі шкали бюретки 50 мл) — зменшіть об'єм аналіту (наприклад, до 15–20 мл) "
+            "або збільште концентрацію титранту."
+        )
+
     csv_bytes = build_csv_bytes(result)
     csv_filename = f"chembench_titration_{result.analyte.id}_{result.titrant.id}.csv"
 
     with sidebar_download_slot:
+        if overflow_hint is not None:
+            st.warning(overflow_hint)
         st.download_button(
             label="📥 Завантажити дані кривої (CSV)",
             data=csv_bytes,
@@ -474,24 +554,43 @@ def _render_demo_mode() -> None:
     components.html(html_doc, height=690, scrolling=False)
 
     # Методична довідка для викладача (згортається).
-    eq = result.equivalence_points[0]
     assessment = result.indicator_assessment
     reaction_eq = build_balanced_reaction(ACIDS[acid_id], BASES[base_id])
+    stepwise_eqs = build_stepwise_reactions(ACIDS[acid_id], BASES[base_id])
 
     with st.expander("Методична довідка та рівняння реакції", expanded=False):
-        st.markdown(f"**Рівняння реакції:**  `{reaction_eq}`")
-
-        m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Початковий pH", fmt_ua(result.initial_ph, 2))
-        m2.metric("Теоретичний V екв.", f"{fmt_ua(eq.volume_ml, 2)} мл")
-        m3.metric("pH у точці еквівалентності", fmt_ua(eq.ph, 2))
-        if assessment.jump_ph_min is not None and assessment.jump_ph_max is not None:
-            m4.metric(
-                "Стрибок pH (±0,1%)",
-                f"{fmt_ua(assessment.jump_ph_min, 2)}–{fmt_ua(assessment.jump_ph_max, 2)}",
+        if overflow_hint is not None:
+            st.warning(overflow_hint)
+        if stepwise_eqs:
+            st.markdown(
+                f"**Ступінь 1:**  `{stepwise_eqs[0]}`  \n"
+                f"**Ступінь 2:**  `{stepwise_eqs[1]}`  \n"
+                f"**Сумарне рівняння:**  `{reaction_eq}`"
             )
         else:
-            m4.metric("Стрибок pH (±0,1%)", "—")
+            st.markdown(f"**Рівняння реакції:**  `{reaction_eq}`")
+
+        if len(result.equivalence_points) == 2:
+            eq1, eq2 = result.equivalence_points[0], result.equivalence_points[1]
+            m1, m2, m3, m4, m5 = st.columns(5)
+            m1.metric("Початковий pH", fmt_ua(result.initial_ph, 2))
+            m2.metric("V екв. 1", f"{fmt_ua(eq1.volume_ml, 2)} мл")
+            m3.metric("pH екв. 1", fmt_ua(eq1.ph, 2))
+            m4.metric("V екв. 2", f"{fmt_ua(eq2.volume_ml, 2)} мл")
+            m5.metric("pH екв. 2", fmt_ua(eq2.ph, 2))
+        else:
+            eq = result.equivalence_points[0]
+            m1, m2, m3, m4 = st.columns(4)
+            m1.metric("Початковий pH", fmt_ua(result.initial_ph, 2))
+            m2.metric("Теоретичний V екв.", f"{fmt_ua(eq.volume_ml, 2)} мл")
+            m3.metric("pH у точці еквівалентності", fmt_ua(eq.ph, 2))
+            if assessment.jump_ph_min is not None and assessment.jump_ph_max is not None:
+                m4.metric(
+                    "Стрибок pH (±0,1%)",
+                    f"{fmt_ua(assessment.jump_ph_min, 2)}–{fmt_ua(assessment.jump_ph_max, 2)}",
+                )
+            else:
+                m4.metric("Стрибок pH (±0,1%)", "—")
 
         _render_indicator_banner(assessment)
 
@@ -575,11 +674,14 @@ def _render_task_mode() -> None:
             if abs(task.analyte_volume_ml - round(task.analyte_volume_ml)) < 1e-6
             else fmt_ua(task.analyte_volume_ml, 1)
         )
+        instruction_line = (
+            f"\n\n**Вказівка:** {task.instruction_uk}" if task.instruction_uk else ""
+        )
         st.info(
             f"**{task.title_uk}**\n\n"
             f"У колбі: **{task.analyte_label_uk}** ({analyte.name_uk})\n\n"
             f"Об'єм проби: **Vₓ = {v_x_text} мл**\n\n"
-            "Концентрація: **cₓ = ? моль/л**"
+            f"Концентрація: **cₓ = ? моль/л**{instruction_line}"
         )
 
         st.markdown("### 🧪 Крок 2. Підготовка експерименту")
@@ -628,11 +730,12 @@ def _render_task_mode() -> None:
     # Компактний рядок умови + перемикач видимості графіка над правою панеллю.
     col_step3, col_chart_toggle = st.columns([1.15, 1.0], vertical_alignment="center")
     with col_step3:
+        task_note = f" · **{task.instruction_uk}**" if task.instruction_uk else ""
         st.markdown(
             f"**Крок 3. Проведення титрування** · {task.title_uk}: "
             f"**{task.analyte_label_uk}** ({v_x_text} мл) · "
             f"титрант: **{titrant.formula_unicode}** ({fmt_ua(titrant_conc, 2)} М) · "
-            f"індикатор: **{INDICATORS[indicator_id].name_uk}**"
+            f"індикатор: **{INDICATORS[indicator_id].name_uk}**{task_note}"
         )
     with col_chart_toggle:
         show_task_chart = st.toggle(

@@ -54,11 +54,12 @@ def _check_bat_structure(name: str, text: str) -> None:
             )
 
 
-def test_version_and_changelog_release_100() -> None:
+def test_version_and_changelog_release_110() -> None:
     version = (PROJECT_ROOT / "version.txt").read_text(encoding="utf-8").strip()
-    assert version == "1.0.0"
+    assert version == "1.1.0"
 
     changelog = (PROJECT_ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    assert "## [1.1.0] — 2026-12-23" in changelog
     assert "## [1.0.0] — 2026-12-22" in changelog
     assert "packaging/Start_ChemBench.bat" in changelog
     assert "build_portable_windows.yml" in changelog
@@ -90,7 +91,7 @@ def test_about_tab_release_100_content() -> None:
     assert len(at.sidebar.selectbox) == 0
     assert len(at.sidebar.number_input) == 0
     assert len(at.sidebar.slider) == 0
-    assert any("1.0.0" in md.value and "ChemBench" in md.value for md in at.sidebar.markdown)
+    assert any("1.1.0" in md.value and "ChemBench" in md.value for md in at.sidebar.markdown)
 
     full_text = "\n".join(
         [el.value for el in at.subheader]
@@ -98,7 +99,7 @@ def test_about_tab_release_100_content() -> None:
         + [el.value for el in at.success]
         + [el.value for el in at.info]
     )
-    assert "ChemBench v1.0.0" in full_text
+    assert "ChemBench v1.1.0" in full_text
 
     # Порядок усіх 6 реалізованих модулів.
     expected_order = [
@@ -140,6 +141,7 @@ def test_create_shortcut_bat() -> None:
 def test_update_chembench_bat() -> None:
     _, text = _read_bat("Update_ChemBench.bat")
     _check_bat_structure("Update_ChemBench.bat", text)
+    assert 'set "PYTHONIOENCODING=utf-8"' in text
     assert r"%BASE_DIR%\mingit\cmd\git.exe" in text
     assert "System.Net.Sockets.TcpClient" in text
     assert "github.com" in text and "443" in text and "3000" in text
@@ -160,6 +162,7 @@ def test_update_chembench_bat() -> None:
 def test_start_chembench_bat_and_port_finder() -> None:
     _, text = _read_bat("Start_ChemBench.bat")
     _check_bat_structure("Start_ChemBench.bat", text)
+    assert 'set "PYTHONIOENCODING=utf-8"' in text
     assert ".first_run_done" in text
     assert 'call "%BASE_DIR%\\Create_Shortcut.bat" --silent' in text
     assert 'call "%BASE_DIR%\\Update_ChemBench.bat" --silent' in text
@@ -219,6 +222,8 @@ def test_github_actions_workflow_valid() -> None:
 
     job = data["jobs"]["build-portable-windows"]
     assert job["runs-on"] == "windows-latest"
+    assert job["env"]["PYTHONUTF8"] == "1"
+    assert job["env"]["PYTHONIOENCODING"] == "utf-8"
     steps_text = "\n".join(str(step.get("run", "")) for step in job["steps"])
 
     for expected in (
@@ -238,8 +243,16 @@ def test_github_actions_workflow_valid() -> None:
         "ІНСТРУКЦІЯ.txt",
         "ChemBench_Portable_Win64.zip",
         "gh release create",
+        "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8",
+        "$OutputEncoding = [System.Text.Encoding]::UTF8",
+        "& $pyExe -X utf8 -c $smokeCode",
+        "& $pyExe -X utf8 -c $zipCode",
+        'sys.stdout.reconfigure(encoding="utf-8", errors="replace")',
+        "zipfile.ZipFile",
     ):
         assert expected in steps_text, f"У workflow відсутній елемент: {expected}"
+
+    assert "Compress-Archive" not in steps_text
 
     uses_list = [step.get("uses") for step in job["steps"] if "uses" in step]
     assert "actions/upload-artifact@v4" in uses_list

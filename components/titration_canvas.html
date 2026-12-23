@@ -866,6 +866,7 @@
           ph_max: indRaw.ph_max !== undefined ? Number(indRaw.ph_max) : 10.0,
           color_transition_uk: indRaw.color_transition_uk || "безбарвний → рожево-малиновий",
           acid_rgba: parseRgba(indRaw.acid_rgba || [220, 238, 248, 0.14]),
+          mid_rgba: indRaw.mid_rgba ? parseRgba(indRaw.mid_rgba) : null,
           base_rgba: parseRgba(indRaw.base_rgba || [216, 18, 114, 0.82]),
           colorless_acid_form: Boolean(
             indRaw.colorless_acid_form !== undefined
@@ -876,11 +877,12 @@
 
         let eqPoints = [];
         if (Array.isArray(src.equivalence_points) && src.equivalence_points.length > 0) {
-          eqPoints = src.equivalence_points.map(function (pt) {
+          eqPoints = src.equivalence_points.map(function (pt, idx) {
             const v = Number(pt.volume_ml);
             return {
               volume_ml: v,
               ph: Number(pt.ph),
+              step: pt.step !== undefined ? Number(pt.step) : idx + 1,
               label_uk: pt.label_uk || "Точка еквівалентності",
               in_range: pt.in_range !== undefined ? Boolean(pt.in_range) : (v >= 0 && v <= maxVolume),
             };
@@ -891,6 +893,7 @@
             {
               volume_ml: v,
               ph: Number(src.ph_eq),
+              step: 1,
               label_uk: "Точка еквівалентності",
               in_range: v >= 0 && v <= maxVolume,
             },
@@ -2649,8 +2652,17 @@
         const cLow = DATA.indicator.colorless_acid_form
           ? { r: 235, g: 205, b: 222, a: 0.24 }
           : { r: DATA.indicator.acid_rgba.r, g: DATA.indicator.acid_rgba.g, b: DATA.indicator.acid_rgba.b, a: 0.20 };
-        const cHigh = { r: DATA.indicator.base_rgba.r, g: DATA.indicator.base_rgba.g, b: DATA.indicator.base_rgba.b, a: 0.26 };
+        const cHigh = { r: DATA.indicator.base_rgba.r, g: DATA.indicator.base_rgba.g, b: DATA.indicator.base_rgba.b, a: 0.28 };
         bandGrad.addColorStop(0, rgbaCss(cLow));
+        if (DATA.indicator.mid_rgba) {
+          const cMid = {
+            r: DATA.indicator.mid_rgba.r,
+            g: DATA.indicator.mid_rgba.g,
+            b: DATA.indicator.mid_rgba.b,
+            a: 0.28,
+          };
+          bandGrad.addColorStop(0.5, rgbaCss(cMid));
+        }
         bandGrad.addColorStop(1, rgbaCss(cHigh));
         ctx.fillStyle = bandGrad;
         ctx.fillRect(padL, yBandTop, pw, yBandBot - yBandTop);
@@ -2666,16 +2678,22 @@
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // Підпис смуги індикатора.
+        // Підпис смуги індикатора (зі світлим гало для високого контрасту на будь-якому фоні).
         const bandLabel =
           DATA.indicator.name_uk + ": pH " +
           fmtUA(DATA.indicator.ph_min, 1) + "–" + fmtUA(DATA.indicator.ph_max, 1);
         ctx.font = '700 11.5px "Segoe UI", Arial, sans-serif';
-        ctx.fillStyle = "#5c2044";
         ctx.textAlign = "right";
         ctx.textBaseline = "middle";
         const bandMidY = (yBandTop + yBandBot) / 2;
+        ctx.save();
+        ctx.lineJoin = "round";
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.88)";
+        ctx.lineWidth = 3.5;
+        ctx.strokeText(bandLabel, padL + pw - 8, bandMidY);
+        ctx.fillStyle = "#1e293b";
         ctx.fillText(bandLabel, padL + pw - 8, bandMidY);
+        ctx.restore();
 
         // Координатна сітка.
         ctx.font = '600 11.5px "Segoe UI", Arial, sans-serif';
@@ -2730,14 +2748,44 @@
         ctx.lineWidth = 1.5;
         ctx.strokeRect(padL, padT, pw, ph);
 
-        // Проєкція точки еквівалентності (режим викладача — вимкнено за замовчуванням).
+        // Проєкція усіх точок еквівалентності у межах 0–50 мл (без накладання підписів).
         if (state.showEqPoint && DATA.eqPoints.length > 0) {
-          const eq = DATA.eqPoints[0];
-          if (eq.in_range && eq.volume_ml >= 0 && eq.volume_ml <= DATA.maxVolume) {
+          const isMulti = DATA.eqPoints.length > 1;
+          const placedBoxes = [];
+          const outOfRangeLabels = [];
+
+          function boxesOverlap(a, b) {
+            return (
+              a.x < b.x + b.w + 4 &&
+              a.x + a.w + 4 > b.x &&
+              a.y < b.y + b.h + 4 &&
+              a.y + a.h + 4 > b.y
+            );
+          }
+
+          for (let ei = 0; ei < DATA.eqPoints.length; ei += 1) {
+            const eq = DATA.eqPoints[ei];
+            const inPlot = eq.in_range && eq.volume_ml >= 0 && eq.volume_ml <= DATA.maxVolume;
+            const stepNum = eq.step || (ei + 1);
+            if (!inPlot) {
+              outOfRangeLabels.push(
+                isMulti
+                  ? "Т.екв. " + stepNum + " (" + fmtUA(eq.volume_ml, 2) + " мл) за межами бюретки"
+                  : "Точка еквівалентності (" + fmtUA(eq.volume_ml, 2) + " мл) за межами бюретки"
+              );
+              continue;
+            }
+
             const ex = xOf(eq.volume_ml);
             const ey = yOf(eq.ph);
+            const isFirstOfTwo = isMulti && ei === 0;
+            const strokeColor = isFirstOfTwo ? "#7c3aed" : "#c0264e";
+            const bgColor = isFirstOfTwo ? "rgba(245, 243, 255, 0.96)" : "rgba(255, 241, 245, 0.96)";
+            const textColor = isFirstOfTwo ? "#5b21b6" : "#8f1837";
+            const prefix = isMulti ? "Т.екв. " + stepNum + ": " : "Т.Е.: ";
+
             ctx.save();
-            ctx.strokeStyle = "#c0264e";
+            ctx.strokeStyle = strokeColor;
             ctx.lineWidth = 1.6;
             ctx.setLineDash([6, 4]);
             ctx.beginPath();
@@ -2748,7 +2796,7 @@
             ctx.setLineDash([]);
 
             ctx.fillStyle = "#ffffff";
-            ctx.strokeStyle = "#c0264e";
+            ctx.strokeStyle = strokeColor;
             ctx.lineWidth = 2.6;
             ctx.beginPath();
             ctx.arc(ex, ey, 6, 0, Math.PI * 2);
@@ -2756,34 +2804,75 @@
             ctx.stroke();
 
             const eqText =
-              "Т.Е.: V = " + fmtUA(eq.volume_ml, 2) + " мл" +
+              prefix + "V = " + fmtUA(eq.volume_ml, 2) + " мл" +
               (state.showPhMeter ? ", pH = " + fmtUA(eq.ph, 2) : "");
             ctx.font = '700 11.5px "Segoe UI", Arial, sans-serif';
             const tw = ctx.measureText(eqText).width + 14;
-            const bx = ex + 10 + tw > padL + pw ? ex - tw - 10 : ex + 10;
-            const by = ey - 26 < padT + 6 ? ey + 10 : ey - 28;
-            ctx.fillStyle = "rgba(255, 241, 245, 0.96)";
-            ctx.strokeStyle = "#c0264e";
+            const th = 22;
+
+            // Перебираємо позиції плашки, щоб гарантувати відсутність перекриття.
+            const candidates = [
+              { x: ex + 10, y: ey - 28 },
+              { x: ex - tw - 10, y: ey - 28 },
+              { x: ex + 10, y: ey + 10 },
+              { x: ex - tw - 10, y: ey + 10 },
+              { x: ex + 10, y: ey - 54 },
+              { x: ex - tw - 10, y: ey - 54 },
+              { x: ex + 10, y: ey + 36 },
+              { x: ex - tw - 10, y: ey + 36 },
+            ];
+            let chosen = null;
+            for (let ci = 0; ci < candidates.length; ci += 1) {
+              const box = {
+                x: clamp(candidates[ci].x, padL + 4, padL + pw - tw - 4),
+                y: clamp(candidates[ci].y, padT + 6, padT + ph - th - 6),
+                w: tw,
+                h: th,
+              };
+              let overlaps = false;
+              for (let pi = 0; pi < placedBoxes.length; pi += 1) {
+                if (boxesOverlap(box, placedBoxes[pi])) {
+                  overlaps = true;
+                  break;
+                }
+              }
+              if (!overlaps) {
+                chosen = box;
+                break;
+              }
+            }
+            if (!chosen) {
+              chosen = {
+                x: clamp(ex + 10, padL + 4, padL + pw - tw - 4),
+                y: clamp(padT + 8 + ei * (th + 6), padT + 6, padT + ph - th - 6),
+                w: tw,
+                h: th,
+              };
+            }
+            placedBoxes.push(chosen);
+
+            ctx.fillStyle = bgColor;
+            ctx.strokeStyle = strokeColor;
             ctx.lineWidth = 1.2;
             ctx.beginPath();
-            ctx.roundRect(bx, by, tw, 22, 6);
+            ctx.roundRect(chosen.x, chosen.y, chosen.w, chosen.h, 6);
             ctx.fill();
             ctx.stroke();
-            ctx.fillStyle = "#8f1837";
+            ctx.fillStyle = textColor;
             ctx.textAlign = "left";
             ctx.textBaseline = "middle";
-            ctx.fillText(eqText, bx + 7, by + 11);
+            ctx.fillText(eqText, chosen.x + 7, chosen.y + 11);
             ctx.restore();
-          } else {
+          }
+
+          if (outOfRangeLabels.length > 0) {
             ctx.fillStyle = "#b45309";
             ctx.font = '700 11.5px "Segoe UI", Arial, sans-serif';
             ctx.textAlign = "left";
             ctx.textBaseline = "top";
-            ctx.fillText(
-              "Точка еквівалентності (" + fmtUA(eq.volume_ml, 2) + " мл) за межами бюретки",
-              padL + 10,
-              padT + 8
-            );
+            for (let oi = 0; oi < outOfRangeLabels.length; oi += 1) {
+              ctx.fillText(outOfRangeLabels[oi], padL + 10, padT + 8 + oi * 16);
+            }
           }
         }
 
@@ -2825,7 +2914,7 @@
           const stuSample = sampleStateAtVolume(DATA.studentVolumeMl);
           const sx = xOf(stuSample.volume);
           const sy = yOf(stuSample.ph);
-          const eqRef = DATA.eqPoints.length > 0 ? DATA.eqPoints[0] : null;
+          const eqRef = DATA.eqPoints.length > 0 ? DATA.eqPoints[DATA.eqPoints.length - 1] : null;
           const closeToEq = eqRef !== null && Math.abs(stuSample.volume - eqRef.volume_ml) < 6;
 
           ctx.save();

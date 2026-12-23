@@ -161,20 +161,23 @@ def test_no_raw_underscores_in_task_visible_fields() -> None:
             for tok in ("10^", "E_anode", "E_cathode", "K_sp", "K_c"):
                 assert tok not in detail, f"Знайдено '{tok}' у фідбеку {task.id}: {detail}"
 
+    from core.reagents import REAGENTS as _REAGENTS
+
     for task in TASK_VARIANTS:
+        for tok in forbidden:
+            assert tok not in task.instruction_uk, f"Знайдено '{tok}' в інструкції {task.id}: {task.instruction_uk}"
+        analyte = _REAGENTS[task.analyte_id]
+        titrant = "NaOH" if analyte.category == "acid" else "HCl"
         # Перевіряємо фідбек з відсутнім об'ємом, неправильним стехіометричним множником і арифметичною помилкою.
         ev_zero = evaluate_task_submission(
             task=task,
-            titrant_id="NaOH" if task.analyte_id in ("HCl", "HNO3", "H2SO4", "CH3COOH", "HCOOH") else "HCl",
+            titrant_id=titrant,
             titrant_conc_mol_l=0.10,
             indicator_id="phenolphthalein",
             student_volume_ml=0.0,
             student_conc_mol_l=0.10,
         )
-        titrant = "NaOH" if task.analyte_id in ("HCl", "HNO3", "H2SO4", "CH3COOH", "HCOOH") else "HCl"
-        v_eq = task.true_conc_mol_l * task.analyte_volume_ml / 0.10
-        if task.analyte_id == "H2SO4":
-            v_eq *= 2.0
+        v_eq = (analyte.total_equivalents * task.true_conc_mol_l * task.analyte_volume_ml) / 0.10
         ev_err = evaluate_task_submission(
             task=task,
             titrant_id=titrant,

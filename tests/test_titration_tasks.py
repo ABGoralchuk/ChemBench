@@ -36,14 +36,17 @@ from modules.tab_titration import (
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 
-def test_all_12_variants_valid_and_cover_required_types() -> None:
-    """Усі 12 варіантів мають V_x у [15, 25] мл, V_eq у [12, 38] мл та всі типи аналітів."""
-    assert len(TASK_VARIANTS) == 12
-    assert len({t.id for t in TASK_VARIANTS}) == 12
-    assert [t.variant_number for t in TASK_VARIANTS] == list(range(1, 13))
+def test_all_15_variants_valid_and_cover_required_types() -> None:
+    """Усі 15 варіантів мають V_x у [15, 25] мл, V_eq у [12, 38] мл та всі типи аналітів."""
+    assert len(TASK_VARIANTS) == 15
+    assert len({t.id for t in TASK_VARIANTS}) == 15
+    assert [t.variant_number for t in TASK_VARIANTS] == list(range(1, 16))
 
     present_analytes = {t.analyte_id for t in TASK_VARIANTS}
-    required_analytes = {"HCl", "HNO3", "H2SO4", "CH3COOH", "HCOOH", "NaOH", "KOH", "NH3_H2O"}
+    required_analytes = {
+        "HCl", "HNO3", "H2SO4", "CH3COOH", "HCOOH", "H2C2O4",
+        "NaOH", "KOH", "NH3_H2O", "NaHCO3", "Na2CO3",
+    }
     assert required_analytes.issubset(present_analytes)
 
     forbidden = ("соляна", "азотна", "сірчана", "гідроксид натрію", "гідроксид калію", "аміак")
@@ -51,7 +54,7 @@ def test_all_12_variants_valid_and_cover_required_types() -> None:
         assert 15.0 <= task.analyte_volume_ml <= 25.0
         assert task.true_conc_mol_l > 0.0
         assert task.analyte_label_uk.startswith("Невідомий розчин ")
-        lower_label = f"{task.title_uk} {task.analyte_label_uk}".lower()
+        lower_label = f"{task.title_uk} {task.analyte_label_uk} {task.instruction_uk}".lower()
         for bad in forbidden:
             assert bad not in lower_label
 
@@ -61,7 +64,7 @@ def test_all_12_variants_valid_and_cover_required_types() -> None:
             titrant_conc_mol_l=STANDARD_TITRANT_CONC_MOL_L,
             indicator_id=task.recommended_indicator_id,
         )
-        eq = res.equivalence_points[0]
+        eq = res.equivalence_points[-1]
         assert 12.0 <= eq.volume_ml <= 38.0, (
             f"{task.id}: V_eq = {eq.volume_ml:.2f} мл поза [12; 38] мл"
         )
@@ -69,8 +72,75 @@ def test_all_12_variants_valid_and_cover_required_types() -> None:
         assert res.indicator_assessment.status in ("optimal", "acceptable")
 
     assert get_task_by_id("V03").analyte_id == "H2SO4"
+    assert get_task_by_id("V13").analyte_id == "H2C2O4"
+    assert get_task_by_id("V14").analyte_id == "NaHCO3"
+    assert get_task_by_id("V15").analyte_id == "Na2CO3"
+    assert "другої точки еквівалентності" in get_task_by_id("V13").instruction_uk.lower()
+    assert "другої точки еквівалентності" in get_task_by_id("V15").instruction_uk.lower()
     with pytest.raises(KeyError):
         get_task_by_id("V99")
+
+
+def test_evaluate_new_variants_13_14_15_and_indicators() -> None:
+    """Перевірка ідеальних відповідей V13–V15 та нових індикаторів у задачах."""
+    for task_id in ("V13", "V14", "V15"):
+        task = get_task_by_id(task_id)
+        analyte = REAGENTS[task.analyte_id]
+        v_eq = (
+            analyte.total_equivalents * task.true_conc_mol_l * task.analyte_volume_ml
+        ) / STANDARD_TITRANT_CONC_MOL_L
+        ev = evaluate_task_submission(
+            task=task,
+            titrant_id=task.recommended_titrant_id,
+            titrant_conc_mol_l=STANDARD_TITRANT_CONC_MOL_L,
+            indicator_id=task.recommended_indicator_id,
+            student_volume_ml=v_eq,
+            student_conc_mol_l=task.true_conc_mol_l,
+        )
+        assert ev.overall_passed is True, f"{task_id}: {ev.overall_summary_uk}"
+        assert ev.overall_status == "excellent"
+
+    # V15 (Na₂CO₃): фенолфталеїн фіксує лише 1-шу точку, тому в задачі повного титрування — помилка.
+    v15 = get_task_by_id("V15")
+    ev_v15_ph = evaluate_task_submission(v15, "HCl", 0.10, "phenolphthalein", 30.0, 0.075)
+    assert ev_v15_ph.indicator_criterion.status == "error"
+    assert "1-й точці" in ev_v15_ph.indicator_criterion.detail_uk
+
+    # V01 (HCl + NaOH): підходять усі три — фенолфталеїн, бромтимоловий синій, метиловий червоний.
+    v01 = get_task_by_id("V01")
+    for ind_id in ("phenolphthalein", "bromothymol_blue", "methyl_red"):
+        ev = evaluate_task_submission(v01, "NaOH", 0.10, ind_id, 17.0, 0.085)
+        assert ev.indicator_criterion.status == "excellent"
+        assert ev.overall_passed is True
+
+    # V08 (NH₃·H₂O + HCl): підходять метиловий червоний і метиловий оранжевий, але не бромтимоловий синій.
+    v08 = get_task_by_id("V08")
+    for ind_id in ("methyl_red", "methyl_orange"):
+        ev = evaluate_task_submission(v08, "HCl", 0.10, ind_id, 22.0, 0.088)
+        assert ev.indicator_criterion.status == "excellent"
+    assert evaluate_task_submission(v08, "HCl", 0.10, "bromothymol_blue", 22.0, 0.088).indicator_criterion.status == "error"
+
+    # V14 (NaHCO₃ + HCl): метиловий оранжевий і метиловий червоний придатні.
+    v14 = get_task_by_id("V14")
+    for ind_id in ("methyl_orange", "methyl_red"):
+        ev = evaluate_task_submission(v14, "HCl", 0.10, ind_id, 24.0, 0.096)
+        assert ev.indicator_criterion.status == "excellent"
+
+
+def test_canvas_two_equivalence_points_payload() -> None:
+    """HTML-симулятор передає обидві точки еквівалентності та mid_rgba для нових індикаторів."""
+    v15 = get_task_by_id("V15")
+    res = simulate_task_titration(v15, "HCl", 0.10, "bromothymol_blue")
+    html = render_titration_html(res, mode="demo")
+    assert "Т.екв. " in html
+    match = re.search(r"window\.TITRATION_DATA = (\{.*?\});", html, flags=re.DOTALL)
+    assert match is not None
+    payload = json.loads(match.group(1))
+    assert len(payload["equivalence_points"]) == 2
+    assert payload["equivalence_points"][0]["step"] == 1
+    assert payload["equivalence_points"][1]["step"] == 2
+    assert payload["v_eq"] == pytest.approx(30.0, abs=1e-6)
+    assert payload["indicator"]["mid_rgba"] is not None
 
 
 def test_random_task_generator_bounds_and_diversity() -> None:

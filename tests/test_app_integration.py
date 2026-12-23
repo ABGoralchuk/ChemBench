@@ -51,7 +51,7 @@ def test_icon_assets_complete() -> None:
 
 
 def test_all_balanced_reactions_valid_and_clean() -> None:
-    """Усі 35 комбінацій кислот та основ мають валідне збалансоване рівняння."""
+    """Усі 56 комбінацій кислот та основ мають валідне збалансоване рівняння."""
     forbidden = ("соляна", "азотна", "сірчана", "гідроксид натрію", "аміак")
     count = 0
     for acid in ACIDS.values():
@@ -60,12 +60,14 @@ def test_all_balanced_reactions_valid_and_clean() -> None:
             assert ("→" in eq) or ("⇌" in eq)
             assert acid.formula_unicode in eq
             assert base.formula_unicode in eq
-            if acid.id == "H2SO4":
+            if acid.total_equivalents == 2 and base.total_equivalents == 1:
                 assert f"2{base.formula_unicode}" in eq
+            if acid.total_equivalents == 1 and base.total_equivalents == 2:
+                assert f"2{acid.formula_unicode}" in eq
             for bad in forbidden:
                 assert bad not in eq.lower()
             count += 1
-    assert count == 35
+    assert count == 56
 
 
 def test_html_injection_all_pairs_indicators_directions() -> None:
